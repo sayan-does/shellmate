@@ -67,49 +67,61 @@ function Show-ShellMateAnnotation {
     [Console]::Write("${ESC}[s${ESC}[1B${ESC}[2K${color}${Text}${reset}${ESC}[u")
 }
 
-function Show-ShellMateConsequence {
-    param(
-        [string]$WhatHappens,
-        [string]$Scope,
-        [string]$Reversible,
-        [string]$SuggestedFix = "",
-        [string]$Severity = "MEDIUM"
-    )
-    $WhatHappens = ConvertTo-ShellMateDisplayText $WhatHappens
-    $Scope = ConvertTo-ShellMateDisplayText $Scope
-    $SuggestedFix = ConvertTo-ShellMateDisplayText $SuggestedFix
-    $ESC = [char]27
-    $color = if ($Severity -in @("HIGH","CRITICAL","blocking")) { "${ESC}[91m" } `
-             elseif ($Severity -in @("SAFE","LOW")) { "${ESC}[92m" } `
-             else { "${ESC}[93m" }
-    $reset = "${ESC}[0m"
-    # Color scheme mirrors shellmate/ui/colors.py: caution=91 red, warning=93
-    # yellow, suggestion/safe=92 green. A suggested fix is a suggestion -> green.
-    $green = "${ESC}[92m"
-
-    $line1 = "${color}  -> ${WhatHappens}${reset}"
-    $line2 = "${color}  -> Reversible: ${Reversible}  |  ${Scope}${reset}"
-    $line3 = if ($SuggestedFix) { "${green}  -> Safe alt: ${SuggestedFix}${reset}" } else { "" }
-
-    # Save cursor, write 3 lines below prompt, restore
-    [Console]::Write("${ESC}[s")
-    [Console]::Write("${ESC}[1B${ESC}[2K${line1}")
-    [Console]::Write("${ESC}[2B${ESC}[2K${line2}")
-    if ($line3) { [Console]::Write("${ESC}[3B${ESC}[2K${line3}") }
-    [Console]::Write("${ESC}[u")
+# Terminal width for the daemon/matcher to lay the preview out (they wrap; we only print).
+function Get-ShellMateWidth {
+    try { $w = [int]$Host.UI.RawUI.WindowSize.Width; if ($w -ge 30) { return $w } } catch {}
+    return 80
 }
 
-function Clear-ShellMateConsequence {
+$script:SMPreviewRows = 0   # rows drawn below the prompt by the last preview
+
+# Draw preview lines (each {text, role}; layout already done in Python) UNDER the prompt.
+# Roles map to colours: caution=red, warning=yellow, suggestion=green, dim=grey.
+# One save (ESC 7), relative moves for every row, one restore (ESC 8). IND (ESC D) first, so a
+# prompt on the last screen row scrolls instead of being overwritten. Each row starts at
+# column 1 (the cursor is at the end of what the user typed).
+function Show-ShellMatePreview {
+    param($Lines)
+    $rows = @($Lines | Where-Object { $_ -and $_.text })
+    if ($rows.Count -eq 0) { return }
     $ESC = [char]27
-    [Console]::Write("${ESC}[s${ESC}[1B${ESC}[2K${ESC}[2B${ESC}[2K${ESC}[3B${ESC}[2K${ESC}[u")
+    $sgr = @{ caution = "91"; warning = "93"; suggestion = "92"; dim = "90" }
+    $n = $rows.Count
+    $script:SMPreviewRows = [Math]::Max($script:SMPreviewRows, $n)
+
+    $buf = New-Object System.Text.StringBuilder
+    [void]$buf.Append(("${ESC}D" * $n))          # make room (scrolls if needed)
+    [void]$buf.Append("${ESC}[${n}A")            # back to the prompt row
+    [void]$buf.Append("${ESC}7")                 # remember the cursor
+    foreach ($r in $rows) {
+        $text = [regex]::Replace([string]$r.text, '[^ -~]', '')   # ASCII only; keep the indent
+        $c = $sgr[[string]$r.role]; if (-not $c) { $c = "0" }
+        [void]$buf.Append("${ESC}[1B${ESC}[1G${ESC}[2K${ESC}[${c}m${text}${ESC}[0m")
+    }
+    [void]$buf.Append("${ESC}8")                 # cursor back where the user is typing
+    [Console]::Write($buf.ToString())
 }
+
+function Clear-ShellMatePreview {
+    if ($script:SMPreviewRows -le 0) { return }
+    $ESC = [char]27
+    $buf = New-Object System.Text.StringBuilder
+    [void]$buf.Append("${ESC}7")
+    for ($i = 1; $i -le $script:SMPreviewRows; $i++) { [void]$buf.Append("${ESC}[1B${ESC}[1G${ESC}[2K") }
+    [void]$buf.Append("${ESC}8")
+    [Console]::Write($buf.ToString())
+    $script:SMPreviewRows = 0
+}
+
+# Kept under the old name: other code (and users' scripts) call it.
+function Clear-ShellMateConsequence { Clear-ShellMatePreview }
 
 function Invoke-ShellMateConsequenceAsync {
     param([string]$Command)
 
-    # Show placeholder immediately
-    $ESC = [char]27
-    [Console]::Write("${ESC}[s${ESC}[1B${ESC}[2K${ESC}[90m  [?] Analyzing...${ESC}[0m${ESC}[u")
+    # Show a quiet placeholder immediately (cleared when the answer arrives)
+    Clear-ShellMatePreview
+    Show-ShellMatePreview @(@{ text = "  Checking..."; role = "dim" })
 
     # Stop any previous consequence job
     if ($script:SMConsequenceJob) {
@@ -121,15 +133,16 @@ function Invoke-ShellMateConsequenceAsync {
     $py = Get-ShellMatePython
     $client = Get-ShellMateClientPath
     $capturedCmd = $Command
+    $capturedWidth = Get-ShellMateWidth
 
     $script:SMConsequenceJob = Start-Job -ScriptBlock {
-        param($py, $client, $cmd)
+        param($py, $client, $cmd, $w)
         try {
-            $raw = & $py $client $cmd 2>$null | Out-String
+            $raw = & $py $client $cmd --width $w 2>$null | Out-String
             if ($raw) { return ($raw | ConvertFrom-Json) }
         } catch {}
         return $null
-    } -ArgumentList $py, $client, $capturedCmd
+    } -ArgumentList $py, $client, $capturedCmd, $capturedWidth
 }
 
 function Invoke-ShellMateInstantCheck {
@@ -143,7 +156,7 @@ function Invoke-ShellMateInstantCheck {
     }
 
     try {
-        $json = & $py $matcher $Command 2>$null | Out-String
+        $json = & $py $matcher $Command --width (Get-ShellMateWidth) 2>$null | Out-String
         if ($json) {
             return ($json | ConvertFrom-Json)
         }
@@ -173,15 +186,14 @@ function Start-ShellMateDebounce {
     $capturedCmd = $Command
     $capturedPy = $py
     $capturedClient = $client
+    $capturedWidth = Get-ShellMateWidth
     $script:SMTimer.add_Elapsed({
         try {
-            $raw = & $capturedPy $capturedClient $capturedCmd 2>$null | Out-String
+            $raw = & $capturedPy $capturedClient $capturedCmd --width $capturedWidth 2>$null | Out-String
             if ($raw) {
                 $result = $raw | ConvertFrom-Json
-                if ($result.annotation) {
-                    $sev = if ($result.severity) { $result.severity } else { "MEDIUM" }
-                    Show-ShellMateAnnotation -Text $result.annotation -Severity $sev
-                }
+                $lines = @($result.preview_lines)
+                if ($lines.Count -gt 0) { Show-ShellMatePreview $lines }
             }
         } catch {}
     }.GetNewClosure())
@@ -213,11 +225,15 @@ try {
         # Tier 1: Instant catastrophic check
         $instant = Invoke-ShellMateInstantCheck -Command $command
         if ($instant -and $instant.matched) {
-            $msg = if ($instant.message) { $instant.message } else { "BLOCKING - dangerous command" }
-            Show-ShellMateAnnotation -Text ("[!] BLOCKING - " + $msg) -Severity blocking
-
-            # Double-tap confirm: first Enter blocks, second allows
+            # Double-tap confirm: first Enter blocks (and explains), second allows
             if ($script:ShellMateLastDangerous -ne $command) {
+                $lines = @($instant.preview_lines)
+                if ($lines.Count -gt 0) {
+                    Show-ShellMatePreview $lines
+                } else {
+                    $msg = if ($instant.message) { $instant.message } else { "dangerous command" }
+                    Show-ShellMateAnnotation -Text ("[STOP] " + $msg) -Severity blocking
+                }
                 $script:ShellMateLastDangerous = $command
                 $script:ShellMateNeedsConfirm = $command
                 return  # Suppress Enter
@@ -233,7 +249,7 @@ try {
         if ($script:SMConsequenceRequireConfirm -and $script:SMConsequenceRequireConfirm -eq $command) {
             if ($script:SMConsequenceConfirmArmed -ne $command) {
                 $script:SMConsequenceConfirmArmed = $command
-                Show-ShellMateAnnotation -Text "[Press Enter again to execute]" -Severity blocking
+                Show-ShellMateAnnotation -Text "Press Enter again only if you are sure." -Severity blocking
                 return  # Suppress first Enter
             }
             $script:SMConsequenceRequireConfirm = $null
@@ -391,20 +407,13 @@ if (-not $script:ShellMatePredictorRegistered) {
                         $result = Receive-Job $script:SMConsequenceJob -ErrorAction SilentlyContinue
                         Remove-Job $script:SMConsequenceJob -Force -ErrorAction SilentlyContinue
                         $script:SMConsequenceJob = $null
-                        if ($result) {
-                            $cp = $result.consequence_preview
-                            if ($cp) {
-                                $rev = if ($cp.reversible) { "Yes" } else { "No" }
-                                $sev = if ($result.severity) { $result.severity } else { "MEDIUM" }
-                                Show-ShellMateConsequence `
-                                    -WhatHappens $cp.what_happens `
-                                    -Scope $cp.scope `
-                                    -Reversible $rev `
-                                    -SuggestedFix $cp.suggested_fix `
-                                    -Severity $sev
-                                if ($sev -in @("HIGH","CRITICAL","blocking")) {
-                                    $script:SMConsequenceRequireConfirm = $accepted
-                                }
+                        $lines = if ($result) { @($result.preview_lines) } else { @() }
+                        Clear-ShellMatePreview                      # drop the "Checking..." placeholder
+                        if ($lines.Count -gt 0) {
+                            Show-ShellMatePreview $lines
+                            # a [STOP] preview (red) needs an explicit second Enter
+                            if ($lines[0].role -eq "caution") {
+                                $script:SMConsequenceRequireConfirm = $accepted
                             }
                         }
                         break

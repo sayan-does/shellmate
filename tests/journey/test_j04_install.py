@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.journey import term as T
-from tests.journey.flows import interactive_install
+from tests.journey.flows import interactive_install, install_rm_stub
 
 pytestmark = [
     pytest.mark.journey,
@@ -104,10 +104,10 @@ def test_b1_end_to_end_installed_profile_actually_blocks_rm_rf(installed, user_e
     try:
         t2.run_silent(f". '{profile}'", settle=4.0)
         ran = home / "rm-ran.marker"
-        t2.run_silent(f"function global:rm {{ Set-Content -Path '{ran}' -Value ran }}", settle=1.5)
+        install_rm_stub(t2, ran)
         t2.type("rm -rf /")
         t2.press("Enter")
-        assert t2.wait_for_text("BLOCKING", timeout=20), t2.screen_text()
+        assert t2.wait_for_text("[STOP]", timeout=20), t2.screen_text()
         assert not ran.exists(), "rm -rf / EXECUTED: the installed adapter did not block it"
         t2.press("Ctrl+C")
     finally:

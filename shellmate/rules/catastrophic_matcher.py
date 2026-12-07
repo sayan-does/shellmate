@@ -1,5 +1,12 @@
 import os
 import re
+import sys
+
+if __name__ == "__main__":
+    # The shell adapters run this file BY PATH. Make `shellmate` resolve to the package this
+    # file belongs to, never to a different (older) copy installed in site-packages (B17).
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
 import yaml
 from shellmate.parser.command_parser import parse_command
 
@@ -167,5 +174,23 @@ if __name__ == "__main__":
     import json
     import sys
 
-    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    print(json.dumps(match_catastrophic(cmd)))
+    args = sys.argv[1:]
+    width = 80
+    if "--width" in args:
+        i = args.index("--width")
+        try:
+            width = int(args[i + 1])
+        except (IndexError, ValueError):
+            pass
+        del args[i:i + 2]
+    cmd = args[0] if args else ""
+    result = match_catastrophic(cmd)
+    if result.get("matched"):
+        # The adapter only prints these; the layout is computed once, in Python.
+        from shellmate.ui.annotations import format_preview_lines
+
+        result["preview_lines"] = format_preview_lines(
+            result.get("severity"), result.get("message", ""), result.get("why", ""),
+            result.get("try", ""), width=width, confirm=bool(result.get("confirm_required", True)),
+        )
+    print(json.dumps(result))

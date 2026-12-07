@@ -76,8 +76,8 @@ class ShellMateClient:
         except Exception as e:
             return {"status": "error", "error": str(e)}
 
-    async def send_command_partial(self, partial, timeout=5.0):
-        """Fast partial analysis for autocomplete"""
+    async def send_command_partial(self, partial, timeout=5.0, width=None):
+        """Fast partial analysis for autocomplete (width = terminal columns, for layout)"""
         cfg = self.config["daemon"]
         host, port = cfg["host"], cfg["port"]
         
@@ -86,11 +86,14 @@ class ShellMateClient:
                 asyncio.open_connection(host, port), timeout=2.0
             )
             
-            message = json.dumps({
+            payload = {
                 "command": "/analyze-partial",
                 "request_id": str(uuid.uuid4()),
-                "partial": partial
-            })
+                "partial": partial,
+            }
+            if width:
+                payload["width"] = int(width)
+            message = json.dumps(payload)
             
             writer.write(message.encode("utf-8"))
             await writer.drain()

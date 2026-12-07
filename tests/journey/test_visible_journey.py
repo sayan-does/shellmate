@@ -47,9 +47,16 @@ def tab(tmp_path):
     time.sleep(4.0)  # adapter registers its handlers
     ran = tmp_path / "rm-ran.marker"
     # SAFETY (elevated shell): stub rm BEFORE typing anything dangerous.
-    t.type(f"function global:rm {{ Set-Content -Path '{ran}' -Value ran }}")
+    # Aliases beat functions in PowerShell, so the ALIAS must be replaced (a plain
+    # `function rm` would leave rm = Remove-Item). Then PROVE the override before going on.
+    t.type(f"function global:SMStubRm {{ Set-Content -Path '{ran}' -Value ran }}; "
+           "Set-Alias -Name rm -Value SMStubRm -Scope Global -Force -Option AllScope")
     t.press("ENTER")
-    time.sleep(1.0)
+    time.sleep(1.5)
+    t.type("rm stub-proof")
+    t.press("ENTER")
+    assert _wait(ran, True, timeout=10), "the rm stub is NOT in effect; refusing to continue"
+    ran.unlink()
     t.ran = ran
     t.tmp = tmp_path
     yield t
