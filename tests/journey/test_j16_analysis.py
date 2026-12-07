@@ -51,3 +51,12 @@ def test_b10_unavailable_ai_must_not_report_a_destructive_command_as_low_risk(da
         "daemon says 'AI analysis unavailable' but still reports severity=LOW, "
         f"reversible=True for a destructive command: {res.get('annotation')!r} / {cp}"
     )
+
+
+def test_b14_an_unavailable_ai_verdict_is_never_served_from_cache(daemon):
+    """B14: if the 'AI unavailable' placeholder were cached, a user who later adds an API
+    key would keep getting the stale placeholder for that command."""
+    first = ipc("/analyze-partial", partial="docker system prune -af")
+    second = ipc("/analyze-partial", partial="docker system prune -af")
+    assert first.get("cached") is False
+    assert second.get("cached") is False, "placeholder verdict was cached and re-served"

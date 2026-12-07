@@ -334,7 +334,10 @@ class ShellMateDaemon:
             
             # Step 5: Cache the result in FAISS for future lookups
             from shellmate.cache.semantic_cache import cache_store
-            cache_store(partial_cmd, risk_result)
+            # B14: never cache the "AI unavailable" placeholder, or a user who adds an
+            # API key later keeps getting the stale placeholder for that command.
+            if (risk_result.get("risk_analysis") or {}).get("provider") != "fallback":
+                cache_store(partial_cmd, risk_result)
             
             # Step 6: Format annotation with environment badges and chain warnings
             annotation = self._format_pipeline_annotation(

@@ -74,7 +74,7 @@ Docs vs code:
 
 - **B7 (confirmed):** `tests/e2e/helpers/daemon_utils.py:182` (and `tests/e2e_package/helpers/package_utils.py:93`) import the deleted `shellmate.cli.commands.analyze` (removed in cleanup commit 6b16d54). That causes most of the 47 e2e failures. Fix: have the helper call `shellmate.ipc.client` / `ps_client` directly.
 
-- **B10 (PROVEN, safety-relevant; test_b10 fails):** with no API key, `docker system prune -af` returns severity LOW + reversible=true + "AI analysis unavailable". A destructive command is shown as low-risk. Fallback must say "not analysed", never LOW.
+- **B10 FIXED (iter 14):** root cause: `_adjust_risk_for_environment` subtracts 1 in a development env, which turned the no-key fallback's *unknown* MEDIUM into LOW. Now, when the verdict is the fallback, context may raise the risk but never lower it (format_node). **B14 found + FIXED:** the daemon cached the 'AI unavailable' placeholder (second ask returned cached=True), so adding a key later would keep serving it; server no longer caches provider=='fallback' results. Both tests failed first, pass now. Still open from this area: the placeholder TEXT shown per command (B11) and `reversible: true` for an unanalysed command (adapters read it as 'safe to undo'). Was: with no API key, `docker system prune -af` returns severity LOW + reversible=true + "AI analysis unavailable". A destructive command is shown as low-risk. Fallback must say "not analysed", never LOW.
 - **B11 (confirmed, UX):** with no key EVERY command (even `ls -la`, even half-typed `git pu`) gets a `[!] [DEV] AI analysis unavailable (GROQ_API_KEY): No risk...` warning. Noise; the new-user default state looks broken. Redesign: say it once (in `sm status` / at enable), stay quiet per command.
 - **B12 (confirmed, UX):** `rm -rf ./build` shows `[BROKEN]` and scope "broken workflow detected": reads like a ShellMate bug, not advice. Reword.
 
@@ -86,6 +86,7 @@ Docs vs code:
 - The ralph stop hook needs `jq` (now installed via winget). Restart Claude Code and re-run /ralph-loop so the hook can re-feed the prompt.
 
 ## Log
+- iter 14: B10 + B14 fixed (analysis_graph.format_node, daemon/server.py). journey 8/8 (analysis + lifecycle), unit 155.
 - iter 13: B2/B4 fixed. unit 155 + init/migrate tests green.
 - iter 12: B1 fixed (see Bugs). Unit suite 155 still green. Next: B2/B4 stale hints, B10, B8, B9, B11/B12, then Phase 4 (Tab toggle).
 - iter 11: ROOT-CAUSED B13/B3 by bisecting (see Bugs). Hidden terminal: J12 + J11 + J14 + B13 = 8 passed, J13 xfail. CAUTION found about my own harness: pyte does not implement CSI s/u (save/restore cursor) which the adapter uses to draw annotations, so hidden-terminal screens show duplicated lines and `>` continuation prompts; judge Enter behaviour by output/marker files, not by the picture. VISIBLE tab: the user's long-lived ShellMate-E2E shell was left with a wedged Enter handler by my earlier runs (adapter + predictor loaded in that process; Enter never submits). **ACTION NEEDED: close the ShellMate-E2E tab and open a fresh one** (`wt -w 0 new-tab --title ShellMate-E2E pwsh`), then re-run `SM_VISIBLE_OK=1 pytest -m visible`. The visible fixture now starts a fresh nested pwsh per test and exits it, so the tab stays clean.
