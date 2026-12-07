@@ -47,10 +47,10 @@ Built from code (iter 1). Status values: untested, suspect (code reading points 
 | J13 | Ghost-text suggestions | type `git pu` in pwsh | green inline ghost `git push` | powershell_predictor.ps1 → ipc/ps_client.py --complete | broken (B3) |
 | J14 | Tab suggestion (fallback path) | Tab when predictor unavailable | 1st Tab ghost, 2nd Tab accept + consequence | powershell_adapter.ps1:310-386 | broken (B3) |
 | J15 | Catastrophic block | type `rm -rf /` + Enter | red `[!] BLOCKING`; Enter suppressed; 2nd Enter runs | adapter Enter handler → rules/catastrophic_matcher.py | works |
-| J16 | Post-run annotation | Enter on a risky command | annotation line after a 300ms debounce | adapter Start-ShellMateDebounce → /analyze-partial | untested |
-| J17 | Consequence preview | Tab-accept a risky suggestion | 3 lines: what happens / reversible + scope / safe alt | adapter Show-ShellMateConsequence, orchestration consequence_builder | untested |
-| J18 | Confirm gate | Enter on HIGH/CRITICAL after preview | "Press Enter again", 2nd Enter runs | adapter Enter handler | untested |
-| J19 | Bracket syntax | `cmd [?question]`, `[!directive]`, `[@env=prod]` | query answer / directive honoured; brackets stripped | server._handle_analyze_partial, agents/query.py | untested |
+| J16 | Post-run annotation | Enter on a risky command | annotation line after a 300ms debounce | adapter Start-ShellMateDebounce → /analyze-partial | works |
+| J17 | Consequence preview | Tab-accept a risky suggestion | 3 lines: what happens / reversible + scope / safe alt | adapter Show-ShellMateConsequence, orchestration consequence_builder | works |
+| J18 | Confirm gate | Enter on HIGH/CRITICAL after preview | "Press Enter again", 2nd Enter runs | adapter Enter handler | blocked (needs Tab-accept path, see J14/B3) |
+| J19 | Bracket syntax | `cmd [?question]`, `[!directive]`, `[@env=prod]` | query answer / directive honoured; brackets stripped | server._handle_analyze_partial, agents/query.py | partial: brackets stripped = works; query ANSWER needs an API key, not yet verified |
 | J20 | Daemon endpoints | IPC `/status`, `/instant-check`, `/analyze-partial`, `health`, `shutdown` | JSON responses | daemon/server.py | works |
 | J21 | Offline/no-key behaviour | no API key | deterministic rules/catastrophic still work; clear warning | providers/router.py, lifecycle warnings | works |
 | J22 | bash (ble.sh) adapter | Linux bash + ble.sh | same behaviour as pwsh | adapters/ble_adapter.sh | Linux-only, static tests only |
@@ -72,11 +72,16 @@ Docs vs code:
 
 - **B7 (confirmed):** `tests/e2e/helpers/daemon_utils.py:182` (and `tests/e2e_package/helpers/package_utils.py:93`) import the deleted `shellmate.cli.commands.analyze` (removed in cleanup commit 6b16d54). That causes most of the 47 e2e failures. Fix: have the helper call `shellmate.ipc.client` / `ps_client` directly.
 
+- **B10 (PROVEN, safety-relevant; test_b10 fails):** with no API key, `docker system prune -af` returns severity LOW + reversible=true + "AI analysis unavailable". A destructive command is shown as low-risk. Fallback must say "not analysed", never LOW.
+- **B11 (confirmed, UX):** with no key EVERY command (even `ls -la`, even half-typed `git pu`) gets a `[!] [DEV] AI analysis unavailable (GROQ_API_KEY): No risk...` warning. Noise; the new-user default state looks broken. Redesign: say it once (in `sm status` / at enable), stay quiet per command.
+- **B12 (confirmed, UX):** `rm -rf ./build` shows `[BROKEN]` and scope "broken workflow detected": reads like a ShellMate bug, not advice. Reword.
+
 ## Decisions needing the user
 - `.gitignore` ends with `/tests/` (original). Tracked test files exist only because they were force-added. I committed `tests/journey/*.py` the same way (`git add -f`, sources only, never `artifacts/`). I accidentally broke the `/tests/` line once (fixed, restored byte-for-byte from 86405a4). Confirm you want the journey tests tracked.
 - The ralph stop hook needs `jq` (now installed via winget). Restart Claude Code and re-run /ralph-loop so the hook can re-feed the prompt.
 
 ## Log
+- iter 7: test_j16_analysis.py (real daemon, no key, same socket calls as the adapter): J16 instant annotation, J17 consequence_preview shape, J19 brackets stripped = green; B10 red. Found B10-B12. Phase 2b status: J01-J12, J15-J17, J20-J21 covered; J14/J18/J13 red or blocked by B3; J05 (interactive key entry), J19 query answer, J22/J23 (bash adapters, static only) still to do; visible-tab layer (P2a.3) not started.
 - iter 6: test_j11_uninstall_and_tab.py. J11 uninstall (+ --dry-run) = works. J14 = BROKEN: on PS 7 the predictor registers (so the Tab fallback is never installed), but the predictor is too slow (B3) so there is no ghost text AND Tab does nothing useful. Same root cause as B3; the fix must give PS7 users a working suggestion path. Added Terminal.run(cmd) (waits for a sentinel, not for quiet time; the quiet-time wait I used first returned before slow commands printed anything). Observation: uninstall removes the profile line but leaves ~/.shellmate/adapters/*.ps1 behind.
 - iter 5: tests/journey/test_j08_daemon_lifecycle.py (3 tests, real daemon in a real pwsh): enable -> Ready, status (5 agents, keys not_configured), raw IPC health + /instant-check hit/miss, disable, status Stopped, enable twice, disable when idle: all green; mutation-checked. conftest.daemon_guard: skips if port 9823 is already held (never touches a real daemon), always runs `sm disable`, kills leftovers matched by the fake USERPROFILE, fails if anything leaks. Found + killed one orphan daemon that MY earlier test had leaked (the removed `sm enable` hint test); `sm enable` always leaves a detached daemon, so every daemon test needs the guard.
   Redesign notes from the real screens: `sm status` = 5 stacked boxes (>40 rows, won't fit 24); `sm enable` shows a big ASCII logo box plus 3 sections; `sm disable` prints 3 lines saying the same thing.
