@@ -14,7 +14,7 @@ _(written in Phase 6)_
 - [~] P2a.3 Visible tab driver written (tests/journey/visible.py: attach mode, foreground + active-tab guard), opt-in via SM_VISIBLE_OK=1; **blocked by `elevate: true` in your WT settings (UIPI), see Decisions**; continuing on Layer 1 unless you pick (a)
 - [ ] P2b One journey test per inventory row; `journey`/`live`/`visible` markers in pytest.ini
 - [ ] P3 Fix bugs one at a time (see Bugs found). Gate: all rows works/skip, no new baseline failures, visible pass
-- [x] P4 Opt-in Tab autocomplete: config key ui.tab_autocomplete (default OFF), `sm config set tab on|off` (+TAB_AUTOCOMPLETE, true/yes/1), shown in `sm config --show` and `sm status`, one default-No question in interactive `sm install` (skipped when scripted), PowerShell adapter reads the setting on EVERY Tab press (no shell restart); OFF = the user's own Tab binding untouched, ON = accept a ShellMate suggestion else native. 28 tests. **Still TODO for P4: bash/ble.sh/zsh adapter side (static tests only; cannot run live here).**
+- [x] P4 Opt-in Tab autocomplete: config key ui.tab_autocomplete (default OFF), `sm config set tab on|off` (+TAB_AUTOCOMPLETE, true/yes/1), shown in `sm config --show` and `sm status`, one default-No question in interactive `sm install` (skipped when scripted), PowerShell adapter reads the setting on EVERY Tab press (no shell restart); OFF = the user's own Tab binding untouched, ON = accept a ShellMate suggestion else native. 28 tests. **bash/ble.sh side DONE (static/stubbed tests only, live ble.sh = Linux-only, NOT RUN): `_shellmate_tab_enabled` reads config.yaml per Tab; off = `ble/widget/complete` and python never called; on = suggest/accept, else native. The zsh adapter is a deprecated stub (nothing to toggle).**
 - [ ] P5.1 docs/TUI_REDESIGN.md (surface audit, option audit, design, mockups, migration)
 - [ ] P5.2 Implement redesign surface by surface (real-terminal + visible check each)
 - [ ] P5.3 Journey tests assert new output; `sm --help` fits 80x24
@@ -54,8 +54,8 @@ Built from code (iter 1). Status values: untested, suspect (code reading points 
 | J19 | Bracket syntax | `cmd [?question]`, `[!directive]`, `[@env=prod]` | query answer / directive honoured; brackets stripped | server._handle_analyze_partial, agents/query.py | partial: brackets stripped = works; query ANSWER needs an API key, not yet verified |
 | J20 | Daemon endpoints | IPC `/status`, `/instant-check`, `/analyze-partial`, `health`, `shutdown` | JSON responses | daemon/server.py | works |
 | J21 | Offline/no-key behaviour | no API key | deterministic rules/catastrophic still work; clear warning | providers/router.py, lifecycle warnings | works |
-| J22 | bash (ble.sh) adapter | Linux bash + ble.sh | same behaviour as pwsh | adapters/ble_adapter.sh | Linux-only, static tests only |
-| J23 | Legacy bash/zsh adapters | sourcing bash_adapter.sh / zsh_adapter.zsh | deprecation message | adapters/bash_adapter.sh, zsh_adapter.zsh | broken (B4) |
+| J22 | bash (ble.sh) adapter | Linux bash + ble.sh | same behaviour as pwsh | adapters/ble_adapter.sh | static+stubbed tests green (10); live ble.sh NOT RUN (Linux-only) |
+| J23 | Legacy bash/zsh adapters | sourcing bash_adapter.sh / zsh_adapter.zsh | deprecation message | adapters/bash_adapter.sh, zsh_adapter.zsh | works (B4 fixed) |
 
 Docs vs code:
 - `init` wizard (cli/commands/init.py, 412 lines) and `migrate` (cli/commands/migrate.py) have code but **no user entry point**. The parser dropped them per docs/ux-redesign.md T1, yet `enable` and the adapters still tell users to run them.
@@ -89,6 +89,7 @@ Docs vs code:
 - The ralph stop hook needs `jq` (now installed via winget). Restart Claude Code and re-run /ralph-loop so the hook can re-feed the prompt.
 
 ## Log
+- iter 18: ble_adapter.sh Tab toggle + native fallbacks; tests/journey/test_j22_bash_static.py (10 tests: bash -n, setting reader x4, widget logic with ble.sh/python stubbed x3, legacy adapters). Not run live (no ble.sh/tmux/WSL here).
 - iter 17 (Phase 4): Tab setting built test-first. CLI: 15 tests (round trip, spellings, nonsense rejected without changing anything, shown in config/status, install question default No incl. scripted = never asked). Adapter: 5 tests in a real pwsh reading the EXACT edit buffer via an F12 handler that dumps PSReadLine's buffer to a file (the rendered picture is not trustworthy for edit-line state): off=hands off, on=accepts, on+no suggestion=native, runtime toggle with no restart. Mutation check: old adapter fails exactly the off/runtime tests. Retracted my 'B16 native Tab lost' (it was my picture-scraping, not the product). Test-infra: tests/journey/flows.py (interactive_install shared flow). Gotcha again: heredoc backslashes; use Edit/Write for regex-y text.
 - iter 16: B9 fixed (install.py). journey install+uninstall 8 passed/70 s, CLI basics 7 passed, unit 155. Found B15 (2.7 s CLI startup).
 - iter 15: B8 fixed (powershell_adapter.ps1). adapter+install journeys 11 passed, 1 xfail (J13).

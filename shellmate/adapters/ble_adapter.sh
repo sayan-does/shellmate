@@ -294,7 +294,20 @@ function ble/widget/shellmate-cancel-debounce {
   _shellmate_cancel_debounce
 }
 
+# Tab is opt-in: `ui.tab_autocomplete` in config.yaml (default OFF; `sm config set tab on|off`).
+# Re-read on every Tab press so a change needs no new shell.
+function _shellmate_tab_enabled {
+  local f="${XDG_CONFIG_HOME:-$HOME/.config}/shellmate/config.yaml"
+  [[ -f "$f" ]] && grep -Eq '^[[:space:]]*tab_autocomplete:[[:space:]]*true[[:space:]]*$' "$f"
+}
+
 function ble/widget/shellmate-complete {
+  # Off: ShellMate does not touch Tab; run ble.sh's own completion.
+  if ! _shellmate_tab_enabled; then
+    ble/widget/complete
+    return
+  fi
+
   local line="${READLINE_LINE}"
 
   # Second Tab: suggestion already shown → accept it and trigger consequence
@@ -310,11 +323,11 @@ function ble/widget/shellmate-complete {
   # Reset state on fresh Tab
   _SHELLMATE_TAB_STATE=""
   _SHELLMATE_TAB_CMD=""
-  [[ ${#line} -lt 2 ]] && return
+  if [[ ${#line} -lt 2 ]]; then ble/widget/complete; return; fi
 
   local sm_path
   sm_path=$(_shellmate_resolve_root)
-  [[ -z "$sm_path" ]] && return
+  if [[ -z "$sm_path" ]]; then ble/widget/complete; return; fi
 
   local completions
   completions=$(python3 -c "
@@ -339,6 +352,11 @@ print('\n'.join(get_completions(sys.argv[1])))
         printf '\e[%dD' "${#suffix}" >/dev/tty
       fi
     fi
+  fi
+
+  # Nothing of ours to offer: Tab does what it always does.
+  if [[ "$_SHELLMATE_TAB_STATE" != "suggested" ]]; then
+    ble/widget/complete
   fi
 }
 
