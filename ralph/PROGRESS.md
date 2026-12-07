@@ -73,6 +73,7 @@ Docs vs code:
 ## Decisions needing the user
 
 ## Log
+- iter 3b: B2 + B4 now PROVEN by a failing test (`test_no_message_points_at_a_command_that_does_not_exist`: 8 stale hints in enable.py, init.py, migrate.py, bash_adapter.sh, zsh_adapter.zsh). The first version passed vacuously because a regex `\b` had become a literal backspace char. LESSON: when generating files from bash heredocs, double backslashes get halved. Use the Write/Edit tools for regexes, and for every new "guard" test confirm once that it can fail (mutation check) before trusting a green.
 - iter 3: tests/journey/conftest.py (isolated fake home + `sm` runner) and test_j01_cli_basics.py (8 tests): J01,J02,J03,J06,J07 = works. Redesign notes: `sm config --show` prints a banner box before the key list (noise); help currently fits 24 lines already (verify at 80 cols in real terminal).
 - iter 2: built tests/journey/term.py (Terminal.launch/type/press/wait_for_text/wait_for_idle/expect_text/style_of/screenshot/close with taskkill /T) + test_term_selftest.py; registered journey/live/visible markers; artifacts/ gitignored. Gotcha: pywinpty needs argv as a list (quoted exe string fails).
 - iter 1: baselines recorded; inventory J01-J23 and bugs B1-B7 written. Next: P2a.1 build tests/journey/term.py (reuse tests/windows_e2e/helpers/conpty_harness.py).

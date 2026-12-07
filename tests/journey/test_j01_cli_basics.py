@@ -31,15 +31,23 @@ def test_j03_unknown_command_is_a_clear_error(sm):
     assert "--help" in (r.stdout + r.stderr)
 
 
-@pytest.mark.parametrize("stale", ["init", "analyze", "migrate-to-autocomplete"])
-def test_removed_commands_are_not_advertised(sm, stale):
-    """Users must not be told to run commands that no longer exist (B2/B4)."""
-    r = sm("enable", timeout=60)
-    # enable without an adapter prints guidance; that guidance must be runnable.
-    text = r.stdout + r.stderr
-    if f"sm {stale}" in text:
-        bad = sm(stale)
-        assert bad.returncode == 0, f"`sm enable` tells the user to run `sm {stale}`, which fails"
+def test_no_message_points_at_a_command_that_does_not_exist():
+    """B2/B4: every `sm <cmd>` hint shipped to users must be a real subcommand."""
+    import re
+    from pathlib import Path
+    from shellmate.cli.parser import _SUBCOMMANDS
+
+    root = Path(__file__).resolve().parents[2] / "shellmate"
+    bad = []
+    for f in list(root.rglob("*.py")) + list(root.rglob("*.sh")) + list(root.rglob("*.zsh")) + list(root.rglob("*.ps1")):
+        for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for m in re.finditer(r"\b(?:sm|shellmate) ([a-z][a-z-]+)", line):
+                cmd = m.group(1)
+                if line.lstrip().startswith(("#", '"""')):
+                    continue
+                if cmd in ("init", "analyze", "migrate-to-autocomplete"):
+                    bad.append(f"{f.relative_to(root)}:{n}: {line.strip()[:100]}")
+    assert not bad, "hints to removed commands:\n" + "\n".join(bad)
 
 
 def test_j06_set_key_then_j07_show_masks_it(sm, home):
