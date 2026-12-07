@@ -9,8 +9,8 @@ _(written in Phase 6)_
 - [x] P0.1 Create PROGRESS.md
 - [x] P0.2 Baseline: test counts + import smoke
 - [x] P1 Journey inventory (code first, docs second)
-- [ ] P2a.1 `tests/journey/term.py` ConPTY+pyte driver with a Playwright-like API
-- [ ] P2a.2 Driver self-test (type → echo → screen matches)
+- [x] P2a.1 `tests/journey/term.py` ConPTY+pyte driver with a Playwright-like API
+- [x] P2a.2 Driver self-test (type → echo → screen matches): 6 tests, 10/11 full runs green; the 1 red was a colour read racing a redraw, mitigated (wait_for_idle + last-match), re-verify
 - [ ] P2a.3 Visible Windows Terminal tab driver (pywinauto or computer-use fallback)
 - [ ] P2b One journey test per inventory row; `journey`/`live`/`visible` markers in pytest.ini
 - [ ] P3 Fix bugs one at a time (see Bugs found). Gate: all rows works/skip, no new baseline failures, visible pass
@@ -73,5 +73,6 @@ Docs vs code:
 ## Decisions needing the user
 
 ## Log
+- iter 2: built tests/journey/term.py (Terminal.launch/type/press/wait_for_text/wait_for_idle/expect_text/style_of/screenshot/close with taskkill /T) + test_term_selftest.py; registered journey/live/visible markers; artifacts/ gitignored. Gotcha: pywinpty needs argv as a list (quoted exe string fails).
 - iter 1: baselines recorded; inventory J01-J23 and bugs B1-B7 written. Next: P2a.1 build tests/journey/term.py (reuse tests/windows_e2e/helpers/conpty_harness.py).
 - 2026-12-07 iter 1: created branch and PROGRESS.md; import smoke OK; started baseline run.
