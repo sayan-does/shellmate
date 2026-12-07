@@ -74,10 +74,8 @@ def test_safe_command_runs_normally_and_is_not_blocked(pw):
     pw.expect_no_text("[STOP]", settle=0.5)
 
 
-@pytest.mark.xfail(strict=True, reason="B3: script predictor disabled (it breaks Enter, B13); ghost text needs a compiled predictor")
 def test_j13_ghost_text_appears_for_a_partial_git_command(pw):
-    """B3: PSReadLine drops predictor answers slower than ~20ms; a python spawn
-    per keystroke is far slower. Expect to see a green suggestion if it works."""
+    """Ghost text while typing (compiled predictor; see test_j50_predictor for the details)."""
     pw.type("git pu", delay=0.05)
     time.sleep(2.0)
     pw.screenshot("ghost")

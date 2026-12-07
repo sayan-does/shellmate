@@ -15,7 +15,6 @@ $script:ShellMatePython = $null
 $script:SMConsequenceShown = $null       # command for which consequence was shown
 $script:SMConsequenceRequireConfirm = $null  # command needing second Enter
 $script:SMConsequenceConfirmArmed = $null    # set after first Enter blocked
-$script:SMConsequenceJob = $null         # background job fetching consequence
 
 function Get-ShellMatePython {
     if ($script:ShellMatePython) { return $script:ShellMatePython }
@@ -116,33 +115,36 @@ function Clear-ShellMatePreview {
 # Kept under the old name: other code (and users' scripts) call it.
 function Clear-ShellMateConsequence { Clear-ShellMatePreview }
 
-function Invoke-ShellMateConsequenceAsync {
-    param([string]$Command)
-
-    # Show a quiet placeholder immediately (cleared when the answer arrives)
-    Clear-ShellMatePreview
-    Show-ShellMatePreview @(@{ text = "  Checking..."; role = "dim" })
-
-    # Stop any previous consequence job
-    if ($script:SMConsequenceJob) {
-        Stop-Job $script:SMConsequenceJob -ErrorAction SilentlyContinue
-        Remove-Job $script:SMConsequenceJob -Force -ErrorAction SilentlyContinue
-        $script:SMConsequenceJob = $null
-    }
-
-    $py = Get-ShellMatePython
-    $client = Get-ShellMateClientPath
-    $capturedCmd = $Command
-    $capturedWidth = Get-ShellMateWidth
-
-    $script:SMConsequenceJob = Start-Job -ScriptBlock {
-        param($py, $client, $cmd, $w)
-        try {
-            $raw = & $py $client $cmd --width $w 2>$null | Out-String
-            if ($raw) { return ($raw | ConvertFrom-Json) }
-        } catch {}
+# Ask the running daemon about a command over its local socket: milliseconds, no PowerShell job
+# and no Python process. Returns the daemon's JSON as an object, or $null when it is not
+# running / does not answer in time (the caller then simply shows nothing).
+function Invoke-ShellMateDaemonPartial {
+    param([string]$Partial, [int]$Width = 80, [int]$TimeoutMs = 1500)
+    $port = if ($env:SM_DAEMON_PORT) { [int]$env:SM_DAEMON_PORT } else { 9823 }
+    $client = $null
+    try {
+        $client = [System.Net.Sockets.TcpClient]::new()
+        if (-not $client.ConnectAsync("127.0.0.1", $port).Wait(300)) { return $null }   # nothing listening
+        $stream = $client.GetStream()
+        $stream.ReadTimeout = $TimeoutMs
+        $stream.WriteTimeout = 500
+        $req = @{ command = "/analyze-partial"; request_id = [guid]::NewGuid().ToString(); partial = $Partial; width = $Width } |
+            ConvertTo-Json -Compress
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($req)
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush()
+        $buf = New-Object byte[] 65536
+        $ms = New-Object System.IO.MemoryStream
+        do {                                   # the daemon closes the connection after replying
+            $n = $stream.Read($buf, 0, $buf.Length)
+            if ($n -gt 0) { $ms.Write($buf, 0, $n) }
+        } while ($n -gt 0)
+        return ([System.Text.Encoding]::UTF8.GetString($ms.ToArray()) | ConvertFrom-Json)
+    } catch {
         return $null
-    } -ArgumentList $py, $client, $capturedCmd, $capturedWidth
+    } finally {
+        if ($client) { $client.Dispose() }
+    }
 }
 
 function Invoke-ShellMateInstantCheck {
@@ -326,20 +328,17 @@ $canPredict = (
     $psrl.Version -ge [Version]"2.1"
 )
 
-# DISABLED (B3/B13): a *script* class predictor is invoked by PSReadLine on background
-# threads at every keystroke. That runs script in the same runspace the Enter handler
-# needs and corrupts it: with the predictor loaded, Enter throws "An exception occurred
-# in custom key handler ... 'Invoke-ShellMateInstantCheck' is not recognized" and no
-# command is ever submitted (proven by bisecting: predictor off = no errors, on = errors).
-# Ghost text needs a compiled (Add-Type C#) predictor that only reads an in-memory cache;
-# until then the Tab handler below is the suggestion path. Set SM_UNSAFE_SCRIPT_PREDICTOR=1
-# to re-enable the old behaviour for debugging only.
-if ($canPredict -and $env:SM_UNSAFE_SCRIPT_PREDICTOR -eq "1") {
+# Ghost text while typing comes from a COMPILED predictor (powershell_predictor.ps1: C# that
+# only reads static tables). The earlier PowerShell-*class* predictor ran script on PSReadLine's
+# background thread at every keystroke and corrupted the runspace the Enter handler needs
+# (B3/B13: Enter threw "An exception occurred in custom key handler" and nothing was ever
+# submitted), so it must never come back. PS 5.1 has no prediction API; there the Tab handler
+# below keeps its two-press suggestion flow.
+$global:ShellMatePredictorRegistered = $false
+if ($canPredict) {
     $predictorFile = Join-Path $PSScriptRoot "powershell_predictor.ps1"
     if (Test-Path $predictorFile) {
-        # Guard against predictor load/compile failures (e.g. prediction-API
-        # drift across PS builds) so the adapter still loads and the Tab
-        # ghost-text fallback below can engage instead of spewing errors.
+        # Never let a predictor problem stop the adapter from loading.
         try { . $predictorFile } catch { Write-Verbose "ShellMate: predictor load failed: $_" }
     }
 }
@@ -374,8 +373,9 @@ function Invoke-ShellMateNativeTab {
     [Microsoft.PowerShell.PSConsoleReadLine]::$fn()
 }
 
-# Path B: Tab handler (the only suggestion path while the ghost-text predictor is disabled)
-if (-not $script:ShellMatePredictorRegistered) {
+# Tab handler: ALWAYS installed (it is the opt-in "Tab accepts a ShellMate suggestion" feature
+# and, when that is off, a transparent pass-through to the user's own Tab binding).
+if ($true) {
     try {
         Set-PSReadLineKeyHandler -Key Tab -ScriptBlock {
             param($key, $arg)
@@ -388,6 +388,20 @@ if (-not $script:ShellMatePredictorRegistered) {
             if ($null -eq $line) { $line = "" }
             $prefix = if ($cursor -gt 0 -and $cursor -le $line.Length) { $line.Substring(0, $cursor) } else { $line }
 
+            # With the compiled predictor the suggestion is already visible as ghost text, so ONE Tab
+            # accepts it: prime the same state the old second press used. (No predictor, e.g. on
+            # PS 5.1: fall through to the two-press flow below.)
+            if ($global:ShellMatePredictorRegistered -and ('ShellMate.Predictor' -as [type])) {
+                $hit = @([ShellMate.Predictor]::Complete($prefix)) | Select-Object -First 1
+                if ($hit -and [string]$hit -ne $line) {
+                    $script:SMLastSuggestion = [string]$hit
+                    $script:SMLastPrefix = $prefix
+                } else {
+                    Invoke-ShellMateNativeTab   # nothing of ours to accept: the user's own completion
+                    return
+                }
+            }
+
             # Second Tab: suggestion cached → accept + show consequence
             if ($script:SMLastPrefix -eq $prefix -and $script:SMLastSuggestion) {
                 $accepted = $script:SMLastSuggestion
@@ -396,27 +410,17 @@ if (-not $script:ShellMatePredictorRegistered) {
                 $script:SMLastPrefix = $null
                 $script:SMConsequenceShown = $accepted
 
-                # Fetch consequence in background
-                Invoke-ShellMateConsequenceAsync -Command $accepted
-
-                # Poll job for up to 1.5s then render
-                $deadline = [DateTime]::Now.AddSeconds(1.5)
-                while ([DateTime]::Now -lt $deadline) {
-                    Start-Sleep -Milliseconds 80
-                    if ($script:SMConsequenceJob -and $script:SMConsequenceJob.State -ne 'Running') {
-                        $result = Receive-Job $script:SMConsequenceJob -ErrorAction SilentlyContinue
-                        Remove-Job $script:SMConsequenceJob -Force -ErrorAction SilentlyContinue
-                        $script:SMConsequenceJob = $null
-                        $lines = if ($result) { @($result.preview_lines) } else { @() }
-                        Clear-ShellMatePreview                      # drop the "Checking..." placeholder
-                        if ($lines.Count -gt 0) {
-                            Show-ShellMatePreview $lines
-                            # a [STOP] preview (red) needs an explicit second Enter
-                            if ($lines[0].role -eq "caution") {
-                                $script:SMConsequenceRequireConfirm = $accepted
-                            }
-                        }
-                        break
+                # Ask the daemon directly (a local socket), not through a job + Python
+                Clear-ShellMatePreview
+                Show-ShellMatePreview @(@{ text = "  Checking..."; role = "dim" })
+                $result = Invoke-ShellMateDaemonPartial -Partial $accepted -Width (Get-ShellMateWidth)
+                $lines = if ($result) { @($result.preview_lines) } else { @() }
+                Clear-ShellMatePreview                      # drop the "Checking..." placeholder
+                if ($lines.Count -gt 0) {
+                    Show-ShellMatePreview $lines
+                    # a [STOP] preview (red) needs an explicit second Enter
+                    if ($lines[0].role -eq "caution") {
+                        $script:SMConsequenceRequireConfirm = $accepted
                     }
                 }
                 return

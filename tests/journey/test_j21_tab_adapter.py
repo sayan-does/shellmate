@@ -98,7 +98,7 @@ def test_off_by_default_shellmate_does_not_take_over_tab(pw):
 def test_on_tab_shows_then_accepts_a_suggestion(pw):
     _set_tab(pw, "on")
     pw.press("Ctrl+L")
-    line = _tab_on_text(pw, "git pu", presses=2, expect=("git push", "git pull"))
+    line = _tab_on_text(pw, "git pu", presses=1, expect=("git push", "git pull"))
     assert "git push" in line or "git pull" in line, f"Tab did not accept a suggestion: {line!r}"
 
 
@@ -115,7 +115,7 @@ def test_setting_applies_without_restarting_the_shell(pw):
     # flip on in the SAME shell
     _set_tab(pw, "on")
     pw.press("Ctrl+L")
-    line = _tab_on_text(pw, "git pu", presses=2, expect=("git push", "git pull"))
+    line = _tab_on_text(pw, "git pu", presses=1, expect=("git push", "git pull"))
     assert "git push" in line or "git pull" in line, line
     # and back off
     _set_tab(pw, "off")

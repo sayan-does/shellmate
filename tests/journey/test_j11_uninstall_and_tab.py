@@ -64,18 +64,15 @@ def pw(user_env, home):
         t.close()
 
 
-def test_j14_tab_shows_a_suggestion_then_second_tab_accepts_it(pw):
+def test_j14_one_tab_accepts_the_suggestion_that_is_showing(pw):
+    """The ghost text is already on screen (compiled predictor), so ONE Tab accepts it."""
     pw.type("git pu", delay=0.05)
+    assert pw.wait_until(lambda: any("git push" in l for l in pw.lines()), timeout=8), pw.screen_text()
     pw.press("Tab")
     pw.wait_for_idle(1.5, timeout=10)
-    pw.screenshot("after-first-tab")
-    first = pw.screen_text()
-    assert "git push" in first or "git pull" in first, "first Tab showed no suggestion:\n" + first
-    pw.press("Tab")
-    pw.wait_for_idle(1.5, timeout=10)
-    pw.screenshot("after-second-tab")
+    pw.screenshot("after-tab")
     prompt_lines = [l for l in pw.lines() if l.startswith("PS ")]
     assert prompt_lines and ("git push" in prompt_lines[-1] or "git pull" in prompt_lines[-1]), (
-        "second Tab did not accept the suggestion:\n" + pw.screen_text()
+        "Tab did not accept the suggestion:\n" + pw.screen_text()
     )
     pw.press("Ctrl+C")

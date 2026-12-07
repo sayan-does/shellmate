@@ -153,7 +153,7 @@ def test_b17_ps_client_uses_its_own_package_not_a_stale_one(stale_shellmate, tmp
     assert "git push" in json.loads(r.stdout)["completions"]
 
 
-# ---- the whole Tab flow with a real daemon ------------------------------------------------
+# ---- the whole Tab flow with a real daemon (one Tab: the compiled predictor already shows the ghost text) ------------------------------------------------
 from tests.journey.flows import install_buffer_dump, read_buffer  # noqa: E402
 
 
@@ -167,14 +167,16 @@ def test_tab_accept_of_a_dangerous_suggestion_shows_the_stop_preview(user_env, h
     try:
         out = t.run(f"{SM_CMD} enable", timeout=90)
         assert "ready (" in out, out
+        # a real session has had the daemon up for a few seconds; right after `ready` it is still
+        # importing the AI libraries in the background, so warm it (long timeout) before the keys
+        t.run("$null = Invoke-ShellMateDaemonPartial -Partial 'echo warmup' -Width 80 -TimeoutMs 30000", timeout=60)
         buf = tmp_path / "buf.txt"
         install_buffer_dump(t, buf)
         t.press("Ctrl+L")
         t.type("git push --f", delay=0.03)
-        t.press("Tab")                       # 1st Tab: show the suggestion
-        t.wait_for_idle(1.5, timeout=10)
-        t.press("Tab")                       # 2nd Tab: accept it
-        assert t.wait_for_text("[STOP]", timeout=25), t.screen_text()
+        t.wait_for_idle(1.0, timeout=10)     # the ghost text is showing
+        t.press("Tab")                       # ONE Tab accepts it
+        assert t.wait_for_text("[STOP]", timeout=6), t.screen_text()   # was 25 s: it hid a slow job + Python spawn
         t.wait_for_idle(1.0, timeout=5)
         t.screenshot("tab-preview")
         assert read_buffer(t, buf) == "git push --force", "accepting the suggestion must keep the command"

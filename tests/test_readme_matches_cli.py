@@ -52,8 +52,12 @@ def test_tab_is_described_as_opt_in():
     assert re.search(r"Tab[^.\n]{0,80}(off by default|optional|opt-in)", README, re.I), "Tab must be described as optional"
 
 
-def test_readme_does_not_promise_suggestions_while_typing():
-    assert "as you type" not in README.lower(), "ghost text while typing is not shipped yet"
+def test_ghost_text_is_documented_with_its_platform_limit():
+    """Suggestions while typing ship for PowerShell 7.2+ only (a compiled predictor); the README
+    must say so and must not imply bash/ble.sh has them."""
+    low = README.lower()
+    assert "ghost text" in low and "right arrow" in low, "ghost text / Right Arrow not documented"
+    assert "PowerShell 7.2+" in README, "the platform limit of ghost text must be stated"
 
 
 def test_dependencies_line_matches_pyproject():

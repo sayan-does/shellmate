@@ -37,8 +37,10 @@ $ git push --force
 - **Teaches as it protects.** Every warning says what happens, *why*, and a safer
   way — so you learn the reason, not just the rule.
 - **Stays quiet otherwise.** Safe commands run normally — no pop-ups, no nagging.
-- **Tab suggestions, if you want them.** Tab autocomplete is optional and off by
-  default; turn it on with one command (see below).
+- **Suggestions while you type** (PowerShell 7.2+): common `git`, `docker`, `kubectl`
+  and `npm` commands appear as grey ghost text; press the Right Arrow to accept.
+  **Tab autocomplete is optional and off by default**: turn it on and Tab accepts the
+  suggestion too (see below).
 - **You stay in control.** ShellMate only *shows* you things. It never executes
   commands on its own.
 
@@ -99,9 +101,10 @@ computer and never lands in your command history.
 only a *second* Enter actually runs them — a gentle "are you sure?" that has saved
 many people from a bad day.
 
-**Tab autocomplete is optional and off by default.** Turn it on and Tab accepts a
-ShellMate suggestion, with a short "here's what this will do" preview before you
-commit to it. Turn it off and Tab stays your shell's own completion:
+**Tab autocomplete is optional and off by default.** Turn it on and one press of Tab
+accepts the ghost-text suggestion, with a short "here's what this will do" preview before
+you commit to it. Turn it off and Tab stays your shell's own completion (the Right Arrow
+still accepts the ghost text, as it always does in PowerShell):
 
 ```bash
 sm config set tab on
@@ -169,11 +172,15 @@ You press Enter in the shell
     → analysis pipeline → what / why / try preview
 ```
 
-Two tiers, fastest first:
+Three pieces, fastest first:
 
 1. **Instant catastrophic check** — local YAML rules (`shellmate/rules/catastrophic.yaml`),
    no API. Each rule carries the plain-English message, the *why*, and the *try* shown above.
-2. **Full analysis** (Tab preview, when Tab autocomplete is on) — rules → exact-match
+2. **Ghost-text suggestions** (PowerShell 7.2+) — a small *compiled* predictor that only reads
+   built-in tables of common subcommands and flags, so it answers in microseconds and never runs
+   PowerShell on PSReadLine's background thread (a script-based predictor there broke the Enter
+   key). The compiled assembly is cached after the first load.
+3. **Full analysis** (Tab preview, when Tab autocomplete is on) — rules → exact-match
    cache → AI + context agents when risk is unclear. Without an API key it says nothing
    rather than guessing.
 

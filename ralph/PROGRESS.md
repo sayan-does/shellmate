@@ -7,8 +7,8 @@ Verified by commands run in the final iteration (iter 31):
 
 | Check | Result |
 |---|---|
-| Unit suite (`tests/` minus journey/e2e/windows) | **215 passed** (baseline was 155) |
-| Journey suite (`pytest tests/journey -m "not visible and not live"`) | **225 passed, 1 expected failure (J13)**, 3 opt-in visible tests deselected, 9 min |
+| Unit suite (`tests/` minus journey/e2e/windows) | **215 passed** (baseline was 155; README drift guards 24 more run in the same folder) |
+| Journey suite (`pytest tests/journey -m "not visible and not live"`) | **236 passed, 0 expected failures** (J13 now passes), 3 opt-in visible tests deselected, 10.5 min (re-run after the predictor work, iter 33) |
 | Slow e2e + spike folders (`tests/e2e tests/phase1_spike`, `--timeout=60`) | baseline **47 failed / 52 passed** -> **99 passed / 14 skipped / 0 failed** (the 5 left failures were old tests asserting wording/behaviour changed on purpose; updated, re-run green) |
 | Import smoke (cli, daemon, ipc, providers, ui, matcher) | OK |
 | Whole-journey walkthrough in ONE real pwsh (`tests/journey/walkthrough.py`, output in `ralph/WALKTHROUGH.txt`) | 15 steps, exit 0, daemon port left free |
@@ -29,7 +29,7 @@ Verified by commands run in the final iteration (iter 31):
 
 **Known trade-off (measured):** the AI libraries now load in the background right after `ready`; a full analysis requested within ~5 s of `sm enable` waits for them (first request ~4.8 s, then ~0.4 s; adapter /analyze-partial ~0.2 s warm). Starting the import earlier made `sm enable` itself 5 s, so I kept the order that gives 1.4 s.
 
-**Not done / deferred:** ghost-text suggestions while typing (J13, strict xfail) needs a compiled (Add-Type C#) predictor reading an in-memory cache; the script predictor is disabled because it breaks Enter.
+**Ghost text (J13) now ships (iter 33):** a COMPILED C# predictor (Add-Type, DLL cached by source hash, ~40 ms cached load) reading the same tables as `ps_client._local_completions` (a parity test compares the two on 26 inputs); it never runs PowerShell on PSReadLine's thread, so Enter stays healthy (guard tests: Enter while a suggestion shows, 5 rapid commands). PowerShell 7.2+ only; bash/ble.sh has no ghost text yet. With Tab ON one press accepts the ghost text and the [STOP]/[CAREFUL] preview now comes from a direct local-socket call to the daemon (ms) instead of a PowerShell job + Python (which could time out and leave `Checking...` on screen). History predictions are kept (source becomes HistoryAndPlugin, not Plugin).
 
 
 ## BLOCKED / needs you (the loop cannot finish these alone, so no completion promise was emitted)
@@ -78,8 +78,8 @@ Built from code (iter 1). Status values: untested, suspect (code reading points 
 | J10 | Disable | `sm disable` | daemon stopped message | commands/disable.py | works |
 | J11 | Uninstall | `sm uninstall` (`--dry-run`) | hook removed from profile | commands/uninstall.py | works |
 | J12 | Adapter loads in shell | open pwsh with profile line | no errors; Enter/Tab handlers; predictor registered on PS≥7.2 | adapters/powershell_adapter.ps1 | works |
-| J13 | Ghost-text suggestions | type `git pu` in pwsh | green inline ghost `git push` | powershell_predictor.ps1 → ipc/ps_client.py --complete | broken (B3) |
-| J14 | Tab suggestion (fallback path) | Tab when predictor unavailable | 1st Tab ghost, 2nd Tab accept + consequence | powershell_adapter.ps1:310-386 | broken (B3) |
+| J13 | Ghost-text suggestions | type `git pu` in pwsh | green inline ghost `git push` | powershell_predictor.ps1 → ipc/ps_client.py --complete | works (compiled predictor, iter 33) |
+| J14 | Tab suggestion (fallback path) | Tab when predictor unavailable | 1st Tab ghost, 2nd Tab accept + consequence | powershell_adapter.ps1:310-386 | works (one Tab accepts the ghost text) |
 | J15 | Catastrophic block | type `rm -rf /` + Enter | red `[!] BLOCKING`; Enter suppressed; 2nd Enter runs | adapter Enter handler → rules/catastrophic_matcher.py | works |
 | J16 | Post-run annotation | Enter on a risky command | annotation line after a 300ms debounce | adapter Start-ShellMateDebounce → /analyze-partial | works |
 | J17 | Consequence preview | Tab-accept a risky suggestion | 3 lines: what happens / reversible + scope / safe alt | adapter Show-ShellMateConsequence, orchestration consequence_builder | works |
@@ -128,6 +128,7 @@ Docs vs code:
 - The ralph stop hook needs `jq` (now installed via winget). Restart Claude Code and re-run /ralph-loop so the hook can re-feed the prompt.
 
 ## Log
+- iter 33: BUILT ghost text (was deferred): compiled predictor + one-press Tab + direct daemon socket call. Found along the way: Tab handler was only installed when NO predictor was registered (would have silently killed the Tab setting); the job-based preview raced its 1.5 s poll; predictor compile at every shell start cost ~0.9 s -> cached DLL. Measured and kept honest: the first daemon request right after `sm enable` is slow while the AI libraries load in the background, so tests warm the daemon first; in the product a too-slow answer shows nothing. Updated old tests that encoded the two-press flow / the script-class predictor.
 - iter 31 (Phase 6): fixed B7 (stale e2e helpers), ran everything, wrote the walkthrough and summary. Tried starting the provider preload earlier to shorten the first-request wait: `sm enable` went 1.4 s -> 5.4 s (import thread starves the loop before serve starts), reverted server.py to the committed version and recorded the trade-off. Updated 5 old e2e/spike tests that asserted behaviour changed on purpose; made the consequence-builder latency test warm the daemon first.
 - iter 30 (step 7): docs. README claims were checked against the code one by one; found the stale `sm status for the accessible list` pointer and fixed it test-first.
 - iter 29 (4g): install screen. `configure.py` became orphaned because install now reuses config's guided entry (one key flow instead of two). Interactive install viewed at 80x24.
