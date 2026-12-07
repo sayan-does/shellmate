@@ -53,10 +53,31 @@ def _get_rc_file(shell):
     return rc_map.get(shell, [])
 
 
+_LEGACY_PS_MARKER = "\\.shellmate\\adapters\\powershell_adapter.ps1"
+
+
 def _source_line(shell: str, filename: str) -> str:
     if shell == "powershell":
-        return '. "$env:USERPROFILE\\.shellmate\\adapters\\powershell_adapter.ps1"\n'
+        # Source the adapter from the installed package, NOT from a copy: the adapter
+        # finds its helpers (ipc/ps_client.py, rules/catastrophic_matcher.py) relative to
+        # its own location, and a lone copied file in ~/.shellmate has none of them (B1).
+        # Guarded so a removed/moved package cannot break shell startup.
+        path = str(_get_adapter_src(filename)).replace("'", "''")
+        return f"if (Test-Path '{path}') {{ . '{path}' }}\n"
     return f'source "$HOME/.shellmate/adapters/{filename}"\n'
+
+
+def _strip_legacy_powershell_hook(content: str) -> str:
+    """Drop the old `. "$env:USERPROFILE\\.shellmate\\adapters\\..."` line (and its
+    `# ShellMate hook` comment) written by earlier versions, so it doesn't load twice."""
+    out, lines = [], content.splitlines(keepends=True)
+    for line in lines:
+        if _LEGACY_PS_MARKER in line:
+            if out and out[-1].strip() == "# ShellMate hook":
+                out.pop()
+            continue
+        out.append(line)
+    return "".join(out)
 
 
 def _install_hook(shell):
@@ -65,7 +86,10 @@ def _install_hook(shell):
         return False, f"No adapter available for {shell}"
 
     try:
-        dest_path = _install_adapter(adapter_name)
+        if shell == "powershell":
+            dest_path = _get_adapter_src(adapter_name)  # sourced in place, not copied (B1)
+        else:
+            dest_path = _install_adapter(adapter_name)
     except (FileNotFoundError, OSError) as e:
         return False, f"Adapter file not found: {e}"
 
@@ -78,12 +102,18 @@ def _install_hook(shell):
     installed = False
     for rc_file in rc_files:
         if os.path.exists(rc_file):
-            with open(rc_file, "r") as f:
+            with open(rc_file, "r", encoding="utf-8", errors="replace") as f:
                 content = f.read()
+            if shell == "powershell":
+                stripped = _strip_legacy_powershell_hook(content)
+                if stripped != content:  # migrate an old-style line from a previous install
+                    content = stripped
+                    with open(rc_file, "w", encoding="utf-8") as f:
+                        f.write(content)
             if source_line.strip() in content:
                 installed = True  # already present — idempotent success
                 continue
-            with open(rc_file, "a") as f:
+            with open(rc_file, "a", encoding="utf-8") as f:
                 f.write(f"\n# ShellMate hook\n{source_line}")
             installed = True
         else:
@@ -91,7 +121,7 @@ def _install_hook(shell):
             if rc_dir and not os.path.exists(rc_dir):
                 os.makedirs(rc_dir, exist_ok=True)
             try:
-                with open(rc_file, "w") as f:
+                with open(rc_file, "w", encoding="utf-8") as f:
                     f.write(f"# ShellMate hook\n{source_line}")
                 installed = True
             except OSError:
@@ -111,6 +141,8 @@ def _dry_run_adapter_plan(shell):
         src = _get_adapter_src(adapter_name)
     except (FileNotFoundError, OSError, ModuleNotFoundError) as e:
         return False, f"Adapter file not found: {e}"
+    if shell == "powershell":
+        return True, f"Would source {src} from your PowerShell profile"
     dest = _get_shellmate_dir() / "adapters" / adapter_name
     return True, f"Would copy {src} → {dest}"
 
