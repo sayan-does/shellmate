@@ -101,3 +101,36 @@ def test_every_real_rule_renders_in_a_compact_ascii_block(rule):
     assert out.isascii()
     assert 3 <= len(out.splitlines()) <= 6, out
     assert all(len(l) <= 80 for l in out.splitlines())
+
+
+# --- structured lines (what the daemon sends to adapters) ---------------------------------
+from shellmate.ui.annotations import format_preview_lines  # noqa: E402
+
+
+def test_lines_carry_a_colour_role_each_and_plain_text():
+    lines = format_preview_lines("CRITICAL", "Deletes.", "No undo.", "Use -i.")
+    assert [l["role"] for l in lines] == ["caution", "dim", "suggestion"]
+    assert [l["text"] for l in lines] == ["[STOP] Deletes.", "       Why: No undo.", "       Try: Use -i."]
+    assert all(ESC not in l["text"] for l in lines)
+
+
+def test_careful_lines_use_the_warning_role():
+    assert format_preview_lines("MEDIUM", "Replaces.")[0]["role"] == "warning"
+
+
+def test_safe_or_empty_gives_no_lines():
+    assert format_preview_lines("LOW", "Lists files.") == []
+    assert format_preview_lines("CRITICAL", "") == []
+
+
+def test_confirm_line_is_added_for_a_blocking_preview():
+    lines = format_preview_lines("CRITICAL", "Deletes.", "No undo.", "Use -i.", confirm=True)
+    assert lines[-1]["text"].strip() == "Press Enter again only if you are sure."
+    assert lines[-1]["role"] == "caution"
+    assert format_preview("CRITICAL", "Deletes.", "No undo.", "Use -i.", confirm=True).endswith("sure.")
+
+
+def test_format_preview_is_just_the_lines_joined():
+    kw = dict(what="Deletes.", why="No undo.", try_="Use -i.")
+    lines = format_preview_lines("HIGH", kw["what"], kw["why"], kw["try_"])
+    assert format_preview("HIGH", kw["what"], kw["why"], kw["try_"]) == "\n".join(l["text"] for l in lines)

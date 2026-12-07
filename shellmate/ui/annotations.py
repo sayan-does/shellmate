@@ -257,14 +257,64 @@ def format_cached_annotation(
 #   [STOP] <what happens>
 #          Why: <why it matters>
 #          Try: <a safer command>
+#          Press Enter again only if you are sure.      (only when confirm=True)
 #
-# Safe commands produce NOTHING. Plain ASCII. Wraps to the terminal width. Colour roles:
-# red = stop, yellow = careful, green = the Try line, dim = the Why line.
+# Safe commands produce NOTHING. Plain ASCII. Wraps to the terminal width. The layout is
+# computed HERE, once; adapters only print each line in its colour role:
+# caution=red (stop), warning=yellow (careful), dim=Why, suggestion=green (Try).
 # --------------------------------------------------------------------------------------
 
 _STOP = {"CRITICAL", "HIGH", "BLOCKING"}
 _QUIET = {"SAFE", "LOW", "INFO"}
 _NARROW = 60  # below this many columns the Why line is dropped
+CONFIRM_TEXT = "Press Enter again only if you are sure."
+
+
+def format_preview_lines(
+    severity: Optional[str],
+    what: str,
+    why: str = "",
+    try_: str = "",
+    *,
+    width: int = 80,
+    confirm: bool = False,
+) -> list:
+    """Return [{"text": str, "role": str}, ...]; [] when there is nothing to say."""
+    import textwrap
+
+    sev = str(severity or "").strip().upper()
+    what = (what or "").strip()
+    if sev in _QUIET or not what:
+        return []
+
+    stop = sev in _STOP
+    label = "[STOP]" if stop else "[CAREFUL]"
+    role = "caution" if stop else "warning"
+    pad = " " * (len(label) + 1)
+    width = max(int(width or 80), 30)
+    wrap_kw = dict(width=width, break_long_words=False, break_on_hyphens=False)
+
+    out = [
+        {"text": line, "role": role}
+        for line in textwrap.wrap(what, initial_indent=f"{label} ", subsequent_indent=pad, **wrap_kw)
+    ]
+
+    def section(tag: str, text: str, r: str):
+        text = (text or "").strip()
+        if not text:
+            return
+        for line in textwrap.wrap(
+            text, initial_indent=f"{pad}{tag}: ", subsequent_indent=pad + " " * (len(tag) + 2), **wrap_kw
+        ):
+            out.append({"text": line, "role": r})
+
+    if width >= _NARROW:
+        section("Why", why, "dim")
+    section("Try", try_, "suggestion")
+    if confirm:
+        for line in textwrap.wrap(CONFIRM_TEXT, initial_indent=pad, subsequent_indent=pad, **wrap_kw):
+            out.append({"text": line, "role": "caution"})
+    return out
 
 
 def format_preview(
@@ -275,42 +325,8 @@ def format_preview(
     *,
     width: int = 80,
     color: bool = False,
+    confirm: bool = False,
 ) -> str:
-    """Return the 1-3 line preview, or "" when there is nothing to say."""
-    import textwrap
-
-    sev = str(severity or "").strip().upper()
-    what = (what or "").strip()
-    if sev in _QUIET or not what:
-        return ""
-
-    stop = sev in _STOP
-    label = "[STOP]" if stop else "[CAREFUL]"
-    role = "caution" if stop else "warning"
-    pad = " " * (len(label) + 1)
-    width = max(int(width or 80), 30)
-
-    def paint(line: str, r: str) -> str:
-        return colors.colorize(line, r) if color else line
-
-    out = []
-    for line in textwrap.wrap(
-        what, width=width, initial_indent=f"{label} ", subsequent_indent=pad,
-        break_long_words=False, break_on_hyphens=False,
-    ):
-        out.append(paint(line, role))
-
-    def section(tag: str, text: str, r: str):
-        text = (text or "").strip()
-        if not text:
-            return
-        for line in textwrap.wrap(
-            text, width=width, initial_indent=f"{pad}{tag}: ", subsequent_indent=pad + " " * (len(tag) + 2),
-            break_long_words=False, break_on_hyphens=False,
-        ):
-            out.append(paint(line, r))
-
-    if width >= _NARROW:
-        section("Why", why, "dim")
-    section("Try", try_, "suggestion")
-    return "\n".join(out)
+    """The preview as one string (colour optional). "" when there is nothing to say."""
+    lines = format_preview_lines(severity, what, why, try_, width=width, confirm=confirm)
+    return chr(10).join(colors.colorize(l["text"], l["role"]) if color else l["text"] for l in lines)

@@ -197,7 +197,11 @@ class ShellMateDaemon:
             partial_cmd = cleaned_partial
 
         ascii_safe = bool(message.get("ascii_safe")) or os.name == "nt"
-        
+        try:
+            width = int(message.get("width") or 80)
+        except (TypeError, ValueError):
+            width = 80
+
         try:
             # Step 1: Check FAISS semantic cache first (FASTEST ~10ms)
             from shellmate.cache.semantic_cache import cache_lookup
@@ -230,25 +234,20 @@ class ShellMateDaemon:
                 cache_env = cached_result.get("environment_context") or {}
                 if overrides.get("env") and not cache_env.get("type"):
                     cache_env = {**cache_env, "type": overrides["env"]}
-                annotation = self._format_pipeline_annotation(
+                preview_lines = self._pipeline_preview(
                     {
-                        "consequence_preview": consequence_preview,
                         "risk": cached_result.get("risk", "MEDIUM"),
-                        "message": cached_result.get("explanation", ""),
-                        "risk_analysis": {
-                            "reason": cached_result.get("explanation", ""),
-                        },
+                        "risk_analysis": {"reason": cached_result.get("explanation", "")},
+                        "rule_match": cached_result.get("rule_match"),
+                        "alternatives": cached_result.get("alternatives") or [],
                     },
+                    consequence_preview,
+                    width,
                     cache_env,
-                    cached_result.get("chain_patterns") or {},
-                    ascii_safe=ascii_safe,
                 )
-                if not annotation:
-                    annotation = self._format_cached_annotation(
-                        cached_result, ascii_safe=ascii_safe
-                    )
                 return {
-                    "annotation": annotation,
+                    "annotation": chr(10).join(l["text"] for l in preview_lines),
+                    "preview_lines": preview_lines,
                     "severity": cached_result.get("risk", "MEDIUM"),
                     "instant": False,
                     "cached": True,
@@ -282,8 +281,21 @@ class ShellMateDaemon:
                     "suggested_fix": None,
                     "severity": _map_risk_to_severity("CRITICAL"),
                 }
+                from shellmate.ui.annotations import format_preview_lines
+
+                preview_lines = format_preview_lines(
+                    catastrophic["severity"],
+                    catastrophic["message"],
+                    catastrophic.get("why", ""),
+                    catastrophic.get("try", ""),
+                    width=width,
+                    confirm=bool(catastrophic.get("confirm_required", True)),
+                )
                 return {
-                    "annotation": catastrophic["message"],
+                    "annotation": chr(10).join(l["text"] for l in preview_lines),
+                    "preview_lines": preview_lines,
+                    "why": catastrophic.get("why", ""),
+                    "try": catastrophic.get("try", ""),
                     "severity": catastrophic["severity"],
                     "instant": True,
                     "cached": False,
@@ -339,16 +351,14 @@ class ShellMateDaemon:
             if (risk_result.get("risk_analysis") or {}).get("provider") != "fallback":
                 cache_store(partial_cmd, risk_result)
             
-            # Step 6: Format annotation with environment badges and chain warnings
-            annotation = self._format_pipeline_annotation(
-                risk_result,
-                env_context,
-                chain_patterns,
-                ascii_safe=ascii_safe,
+            # Step 6: one plain-English preview (what / why / try); silent when we know nothing
+            preview_lines = self._pipeline_preview(
+                risk_result, risk_result.get("consequence_preview"), width, env_context
             )
-            
+
             return {
-                "annotation": annotation,
+                "annotation": chr(10).join(l["text"] for l in preview_lines),
+                "preview_lines": preview_lines,
                 "severity": risk_result.get("risk", "MEDIUM"),
                 "instant": False,
                 "cached": False,
@@ -364,6 +374,7 @@ class ShellMateDaemon:
             # Silent fallback - return safe
             return {
                 "annotation": "",
+                "preview_lines": [],
                 "severity": "SAFE",
                 "instant": False,
                 "cached": False,
@@ -384,6 +395,33 @@ class ShellMateDaemon:
         from shellmate.ui.annotations import format_cached_annotation
 
         return format_cached_annotation(cached_result, ascii_safe=ascii_safe)
+
+    @staticmethod
+    def _pipeline_preview(risk_result: dict, consequence: dict, width: int, env_context: dict = None) -> list:
+        """what / why / try for a full-pipeline result, or [] when there is nothing to say.
+
+        B11: with no AI verdict (provider == "fallback") and no rule hit we know nothing, so
+        say nothing per command; the missing key is reported once at `sm enable`/`sm status`."""
+        from shellmate.ui.annotations import format_preview_lines
+
+        ra = risk_result.get("risk_analysis") or {}
+        rule = risk_result.get("rule_match") or {}
+        no_verdict = ra.get("provider") == "fallback"
+        if no_verdict and not rule:
+            return []
+        consequence = consequence or {}
+        what = consequence.get("what_happens", "")
+        why = rule.get("message") or ("" if no_verdict else ra.get("reason", ""))
+        # Environment is said in words, and only when it changes the advice (no [PROD] badges).
+        env_note = {
+            "production": "This looks like production.",
+            "staging": "This looks like a staging environment.",
+        }.get(((env_context or {}).get("type") or "").lower(), "")
+        if env_note:
+            why = f"{env_note} {why}".strip()
+        alts = risk_result.get("alternatives") or []
+        try_ = consequence.get("suggested_fix") or (alts[0] if alts and isinstance(alts[0], str) else "")
+        return format_preview_lines(risk_result.get("risk"), what, why, try_, width=width)
 
     def _format_pipeline_annotation(
         self,

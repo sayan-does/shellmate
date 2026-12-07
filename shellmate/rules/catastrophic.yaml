@@ -7,7 +7,7 @@
   flags: ["-rf", "-fr"]
   arguments: ["^/$", "^/\\*$", "^~/$"]
   message: "Deletes everything on this drive, with no way to undo it."
-  why: "-rf skips every confirmation, and / is the top of the whole filesystem."
+  why: "-rf skips every confirmation, and / is the top of the filesystem."
   try: "rm -ri ./folder   (asks before each delete)"
   confirm_required: true
 
