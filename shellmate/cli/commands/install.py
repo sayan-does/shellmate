@@ -156,11 +156,11 @@ def _prompt_tab_autocomplete():
     from shellmate.config.settings import set_tab_autocomplete
 
     click.echo()
-    click.echo("  Tab autocomplete is optional. When on, pressing Tab accepts a ShellMate")
+    click.echo("  Tab is optional. When on, pressing Tab accepts a ShellMate")
     click.echo("  suggestion. When off, Tab keeps your shell's own completion.")
     on = click.confirm(click.style("  Press Tab to accept ShellMate suggestions?", bold=True), default=False)
     set_tab_autocomplete(on)
-    click.echo("  Tab autocomplete: " + ("on" if on else "off") + "  (change any time: sm config set tab on|off)")
+    click.echo("  Tab accepts: " + ("on" if on else "off") + "  (change any time: sm config set tab on|off)")
 
 
 def _prompt_credential_setup():

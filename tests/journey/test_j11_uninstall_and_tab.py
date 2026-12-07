@@ -45,7 +45,7 @@ def test_j11_uninstall_dry_run_changes_nothing(user_env, home):
         interactive_install(t)
         before = _profile_text(home)
         out = t.run(f"{SM} uninstall --dry-run", timeout=60)
-        assert "DRY RUN" in out, out
+        assert "Would remove the ShellMate hook" in out, out
         assert _profile_text(home) == before
     finally:
         t.close()

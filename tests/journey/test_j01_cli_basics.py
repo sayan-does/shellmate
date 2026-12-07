@@ -56,11 +56,10 @@ def test_j06_set_key_then_j07_show_masks_it(sm, home):
     assert r.returncode == 0, r.stdout + r.stderr
     shown = sm("config", "--show")
     assert shown.returncode == 0
-    assert "Groq API Key" in shown.stdout
+    assert "Groq" in shown.stdout
     assert "gsk_" in shown.stdout and "*" in shown.stdout, shown.stdout
     assert secret not in shown.stdout, "full key leaked in `sm config --show`"
-    # the unset providers say so plainly
-    assert "not set" in shown.stdout
+    # (the view lists only providers that have a key; see test_j42)
 
 
 def test_b9_install_without_a_keyboard_does_not_prompt_or_abort(sm, home):

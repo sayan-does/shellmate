@@ -18,7 +18,7 @@ def _yaml(home) -> str:
 def test_default_is_off_and_visible_in_config_show(sm):
     r = sm("config", "--show")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert re.search(r"Tab autocomplete:\s*off", r.stdout, re.I), r.stdout
+    assert re.search(r"Tab accepts\s+off", r.stdout, re.I), r.stdout
 
 
 def test_turn_on_then_off_round_trip(sm, home):
@@ -26,12 +26,12 @@ def test_turn_on_then_off_round_trip(sm, home):
     assert on.returncode == 0, on.stdout + on.stderr
     assert "on" in on.stdout.lower() and "Tab" in on.stdout, on.stdout
     assert re.search(r"tab_autocomplete:\s*true", _yaml(home)), _yaml(home)
-    assert re.search(r"Tab autocomplete:\s*on", sm("config", "--show").stdout, re.I)
+    assert re.search(r"Tab accepts\s+on", sm("config", "--show").stdout, re.I)
 
     off = sm("config", "set", "tab", "off")
     assert off.returncode == 0
     assert re.search(r"tab_autocomplete:\s*false", _yaml(home)), _yaml(home)
-    assert re.search(r"Tab autocomplete:\s*off", sm("config", "--show").stdout, re.I)
+    assert re.search(r"Tab accepts\s+off", sm("config", "--show").stdout, re.I)
 
 
 @pytest.mark.parametrize("word,expected", [("true", True), ("yes", True), ("1", True), ("ON", True),
@@ -60,7 +60,7 @@ def test_long_key_name_works_too(sm, home):
 def test_status_shows_the_setting(sm):
     sm("config", "set", "tab", "on")
     r = sm("status")
-    assert re.search(r"Tab autocomplete:?\s*on", r.stdout, re.I), r.stdout
+    assert re.search(r"Tab accepts\s+on", r.stdout, re.I), r.stdout
 
 
 # --- the install-time question (real terminal) -------------------------------------------

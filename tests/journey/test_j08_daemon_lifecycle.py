@@ -87,7 +87,7 @@ def test_full_daemon_journey(term):
     # J10 disable
     out = run(term, "disable")
     term.screenshot("disable")
-    assert "disabled" in out.lower(), out
+    assert "ShellMate stopped" in out, out
     time.sleep(1.0)
     assert not _port_listening(), "disable said done but the daemon is still listening"
 

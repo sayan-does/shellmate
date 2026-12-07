@@ -57,7 +57,7 @@ def _buffer(t) -> str:
 
 def _set_tab(t, state: str):
     out = t.run(f"{SM} config set tab {state}", timeout=60)
-    assert f"Tab autocomplete: {state}" in out, out
+    assert f"Tab accepts: {state}" in out, out
 
 
 def _tab_on_text(t, text: str, presses: int = 1, expect=None) -> str:
