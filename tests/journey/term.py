@@ -187,6 +187,26 @@ class Terminal:
         time.sleep(settle)
         self.wait_for_idle(0.4, timeout=15)
 
+    _run_n = 0
+
+    def run(self, command: str, timeout: float = 60.0) -> str:
+        """Run a command line and return the screen once it has FINISHED.
+
+        Waits for a sentinel printed after the command, so slow-starting commands
+        are not mistaken for 'no output yet' (quiet-time waits are unreliable)."""
+        Terminal._run_n += 1
+        token = f"DONE{Terminal._run_n}"
+        self.press("Ctrl+L")
+        time.sleep(0.3)
+        # the echoed command line contains "'<<'+'DONE1'+'>>'", never the literal "<<DONE1>>"
+        self.paste(f"{command}; Write-Host ('<<'+'{token}'+'>>')")
+        self.press("Enter")
+        if not self.wait_for_text(f"<<{token}>>", timeout):
+            self.screenshot("FAILED-run-timeout")
+            raise TerminalError(f"command did not finish in {timeout}s: {command}\n" + self.redacted_text())
+        self.wait_for_idle(0.3, timeout=5)
+        return self.screen_text()
+
     def clear_line(self):
         self.press("Esc")
 

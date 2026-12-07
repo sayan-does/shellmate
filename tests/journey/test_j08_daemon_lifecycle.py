@@ -54,13 +54,8 @@ def term(user_env, daemon_guard):
         t.close()
 
 
-def run(term, cmd, quiet=3.0, timeout=60):
-    term.press("Ctrl+L")
-    time.sleep(0.4)
-    term.paste(f"{SM} {cmd}")
-    term.press("Enter")
-    term.wait_for_idle(quiet, timeout=timeout)
-    return term.screen_text()
+def run(term, cmd, quiet=3.0, timeout=90):
+    return term.run(f"{SM} {cmd}", timeout=timeout)
 
 
 def test_full_daemon_journey(term):

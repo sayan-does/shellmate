@@ -42,10 +42,10 @@ Built from code (iter 1). Status values: untested, suspect (code reading points 
 | J08 | Enable | `sm enable` | live startup stages → ready, provider warnings | commands/enable.py, daemon/lifecycle.py, startup_ui.py, ui/scenes/enable.py | works |
 | J09 | Status | `sm status` | daemon/agents/providers/credentials | commands/status.py, ui/scenes/status.py | works |
 | J10 | Disable | `sm disable` | daemon stopped message | commands/disable.py | works |
-| J11 | Uninstall | `sm uninstall` (`--dry-run`) | hook removed from profile | commands/uninstall.py | untested |
+| J11 | Uninstall | `sm uninstall` (`--dry-run`) | hook removed from profile | commands/uninstall.py | works |
 | J12 | Adapter loads in shell | open pwsh with profile line | no errors; Enter/Tab handlers; predictor registered on PS≥7.2 | adapters/powershell_adapter.ps1 | works |
 | J13 | Ghost-text suggestions | type `git pu` in pwsh | green inline ghost `git push` | powershell_predictor.ps1 → ipc/ps_client.py --complete | broken (B3) |
-| J14 | Tab suggestion (fallback path) | Tab when predictor unavailable | 1st Tab ghost, 2nd Tab accept + consequence | powershell_adapter.ps1:310-386 | untested |
+| J14 | Tab suggestion (fallback path) | Tab when predictor unavailable | 1st Tab ghost, 2nd Tab accept + consequence | powershell_adapter.ps1:310-386 | broken (B3) |
 | J15 | Catastrophic block | type `rm -rf /` + Enter | red `[!] BLOCKING`; Enter suppressed; 2nd Enter runs | adapter Enter handler → rules/catastrophic_matcher.py | works |
 | J16 | Post-run annotation | Enter on a risky command | annotation line after a 300ms debounce | adapter Start-ShellMateDebounce → /analyze-partial | untested |
 | J17 | Consequence preview | Tab-accept a risky suggestion | 3 lines: what happens / reversible + scope / safe alt | adapter Show-ShellMateConsequence, orchestration consequence_builder | untested |
@@ -77,6 +77,7 @@ Docs vs code:
 - The ralph stop hook needs `jq` (now installed via winget). Restart Claude Code and re-run /ralph-loop so the hook can re-feed the prompt.
 
 ## Log
+- iter 6: test_j11_uninstall_and_tab.py. J11 uninstall (+ --dry-run) = works. J14 = BROKEN: on PS 7 the predictor registers (so the Tab fallback is never installed), but the predictor is too slow (B3) so there is no ghost text AND Tab does nothing useful. Same root cause as B3; the fix must give PS7 users a working suggestion path. Added Terminal.run(cmd) (waits for a sentinel, not for quiet time; the quiet-time wait I used first returned before slow commands printed anything). Observation: uninstall removes the profile line but leaves ~/.shellmate/adapters/*.ps1 behind.
 - iter 5: tests/journey/test_j08_daemon_lifecycle.py (3 tests, real daemon in a real pwsh): enable -> Ready, status (5 agents, keys not_configured), raw IPC health + /instant-check hit/miss, disable, status Stopped, enable twice, disable when idle: all green; mutation-checked. conftest.daemon_guard: skips if port 9823 is already held (never touches a real daemon), always runs `sm disable`, kills leftovers matched by the fake USERPROFILE, fails if anything leaks. Found + killed one orphan daemon that MY earlier test had leaked (the removed `sm enable` hint test); `sm enable` always leaves a detached daemon, so every daemon test needs the guard.
   Redesign notes from the real screens: `sm status` = 5 stacked boxes (>40 rows, won't fit 24); `sm enable` shows a big ASCII logo box plus 3 sections; `sm disable` prints 3 lines saying the same thing.
 - iter 4: test_j04_install.py (real pwsh: install writes a PowerShell profile line = works; B1 proven), test_j12_adapter_keys.py (adapter loads clean, catastrophic block works + red, safe commands pass; B3 proven). SAFETY: the fixture stubs `rm` because `rm -rf /` in pwsh deletes the drive root; checked D:\ intact after one unguarded run. Fixed my .gitignore/artifacts commit mistake. Next: J08-J11 (enable/status/disable/uninstall with a real daemon), J14 Tab path, J16-J19.
