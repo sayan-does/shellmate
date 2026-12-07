@@ -6,10 +6,8 @@ from shellmate.cli.commands.config import config as config_command
 from shellmate.cli.commands.install import install
 from shellmate.cli.commands.uninstall import uninstall
 
-# Do not bind `init` / `migrate` / `enable` on this package — that shadows the
-# submodules and breaks `import cli.commands.enable`. Import under aliases.
-from shellmate.cli.commands.init import init as init_command
-from shellmate.cli.commands.migrate import migrate as migrate_command
+# Do not bind `enable` etc. on this package: that shadows the submodules and breaks
+# `import cli.commands.enable`. They are imported under aliases.
 
 __all__ = [
     "enable_command",
@@ -18,6 +16,4 @@ __all__ = [
     "config_command",
     "install",
     "uninstall",
-    "init_command",
-    "migrate_command",
 ]

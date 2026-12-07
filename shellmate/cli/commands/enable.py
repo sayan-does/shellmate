@@ -92,9 +92,10 @@ def _check_blesh_installed():
 
 
 def _powershell_adapter_present():
+    """The adapter file ships inside the package; missing means a broken install."""
     try:
-        from shellmate.cli.commands.init import _adapter_exists
+        from shellmate.cli.commands.install import _get_adapter_src
 
-        return _adapter_exists()
+        return _get_adapter_src("powershell_adapter.ps1").exists()
     except Exception:
         return False
