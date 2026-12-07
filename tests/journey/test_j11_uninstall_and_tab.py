@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.journey import term as T
+from tests.journey.flows import interactive_install
 
 pytestmark = [
     pytest.mark.journey,
@@ -27,10 +28,7 @@ def _profile_text(home) -> str:
 def test_j11_uninstall_removes_the_profile_line(user_env, home):
     t = T.Terminal.launch(env={**user_env, "SM_NONINTERACTIVE": None}, cwd=str(REPO), name="j11")
     try:
-        t.paste(f"{SM} install"); t.press("Enter")
-        assert t.wait_for_text("configure API keys now", timeout=40), t.screen_text()
-        t.type("n"); t.press("Enter")
-        t.wait_for_idle(1.0, timeout=20)
+        interactive_install(t)
         assert "powershell_adapter" in _profile_text(home), "install did not write the profile line"
 
         out = t.run(f"{SM} uninstall", timeout=60)
@@ -44,10 +42,7 @@ def test_j11_uninstall_removes_the_profile_line(user_env, home):
 def test_j11_uninstall_dry_run_changes_nothing(user_env, home):
     t = T.Terminal.launch(env={**user_env, "SM_NONINTERACTIVE": None}, cwd=str(REPO), name="j11-dry")
     try:
-        t.paste(f"{SM} install"); t.press("Enter")
-        assert t.wait_for_text("configure API keys now", timeout=40), t.screen_text()
-        t.type("n"); t.press("Enter")
-        t.wait_for_idle(1.0, timeout=20)
+        interactive_install(t)
         before = _profile_text(home)
         out = t.run(f"{SM} uninstall --dry-run", timeout=60)
         assert "DRY RUN" in out, out
@@ -57,7 +52,11 @@ def test_j11_uninstall_dry_run_changes_nothing(user_env, home):
 
 
 @pytest.fixture
-def pw(user_env):
+def pw(user_env, home):
+    # Tab autocomplete is opt-in (default off): this user has turned it on.
+    cfg = home / "AppData" / "Roaming" / "ShellMate"
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "config.yaml").write_text("ui:\n  tab_autocomplete: true\n", encoding="utf-8")
     t = T.Terminal.launch(adapter=ADAPTER, env=user_env, cwd=str(REPO), name="j14", settle=4.0)
     try:
         yield t

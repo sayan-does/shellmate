@@ -14,7 +14,7 @@ _(written in Phase 6)_
 - [~] P2a.3 Visible tab driver written (tests/journey/visible.py: attach mode, foreground + active-tab guard), opt-in via SM_VISIBLE_OK=1; **blocked by `elevate: true` in your WT settings (UIPI), see Decisions**; continuing on Layer 1 unless you pick (a)
 - [ ] P2b One journey test per inventory row; `journey`/`live`/`visible` markers in pytest.ini
 - [ ] P3 Fix bugs one at a time (see Bugs found). Gate: all rows works/skip, no new baseline failures, visible pass
-- [ ] P4 Opt-in Tab autocomplete (config, status, wizard, PS adapter, bash/ble/zsh, tests)
+- [x] P4 Opt-in Tab autocomplete: config key ui.tab_autocomplete (default OFF), `sm config set tab on|off` (+TAB_AUTOCOMPLETE, true/yes/1), shown in `sm config --show` and `sm status`, one default-No question in interactive `sm install` (skipped when scripted), PowerShell adapter reads the setting on EVERY Tab press (no shell restart); OFF = the user's own Tab binding untouched, ON = accept a ShellMate suggestion else native. 28 tests. **Still TODO for P4: bash/ble.sh/zsh adapter side (static tests only; cannot run live here).**
 - [ ] P5.1 docs/TUI_REDESIGN.md (surface audit, option audit, design, mockups, migration)
 - [ ] P5.2 Implement redesign surface by surface (real-terminal + visible check each)
 - [ ] P5.3 Journey tests assert new output; `sm --help` fits 80x24
@@ -28,6 +28,7 @@ _(written in Phase 6)_
   - Skipped: 13 Linux-only, 1 tmux missing.
 
 ## Journey inventory
+| J24 | Tab autocomplete setting | `sm config set tab on/off`; Tab in pwsh | off: native Tab untouched; on: Tab accepts a ShellMate suggestion | config/settings.py, cli/commands/config.py, adapter Tab handler | works (pwsh), bash/ble TODO |
 Built from code (iter 1). Status values: untested, suspect (code reading points to a bug, not yet proven), works, broken.
 
 | # | step | trigger | expected visible result | code | status |
@@ -88,6 +89,7 @@ Docs vs code:
 - The ralph stop hook needs `jq` (now installed via winget). Restart Claude Code and re-run /ralph-loop so the hook can re-feed the prompt.
 
 ## Log
+- iter 17 (Phase 4): Tab setting built test-first. CLI: 15 tests (round trip, spellings, nonsense rejected without changing anything, shown in config/status, install question default No incl. scripted = never asked). Adapter: 5 tests in a real pwsh reading the EXACT edit buffer via an F12 handler that dumps PSReadLine's buffer to a file (the rendered picture is not trustworthy for edit-line state): off=hands off, on=accepts, on+no suggestion=native, runtime toggle with no restart. Mutation check: old adapter fails exactly the off/runtime tests. Retracted my 'B16 native Tab lost' (it was my picture-scraping, not the product). Test-infra: tests/journey/flows.py (interactive_install shared flow). Gotcha again: heredoc backslashes; use Edit/Write for regex-y text.
 - iter 16: B9 fixed (install.py). journey install+uninstall 8 passed/70 s, CLI basics 7 passed, unit 155. Found B15 (2.7 s CLI startup).
 - iter 15: B8 fixed (powershell_adapter.ps1). adapter+install journeys 11 passed, 1 xfail (J13).
 - iter 14: B10 + B14 fixed (analysis_graph.format_node, daemon/server.py). journey 8/8 (analysis + lifecycle), unit 155.

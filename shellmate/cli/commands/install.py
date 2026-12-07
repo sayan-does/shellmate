@@ -147,6 +147,22 @@ def _dry_run_adapter_plan(shell):
     return True, f"Would copy {src} → {dest}"
 
 
+def _prompt_tab_autocomplete():
+    """One yes/no question, default No. Only when a person is there to answer."""
+    from shellmate.cli.commands.config import _is_interactive
+
+    if not _is_interactive():
+        return  # scripted install: keep the default (off)
+    from shellmate.config.settings import set_tab_autocomplete
+
+    click.echo()
+    click.echo("  Tab autocomplete is optional. When on, pressing Tab accepts a ShellMate")
+    click.echo("  suggestion. When off, Tab keeps your shell's own completion.")
+    on = click.confirm(click.style("  Press Tab to accept ShellMate suggestions?", bold=True), default=False)
+    set_tab_autocomplete(on)
+    click.echo("  Tab autocomplete: " + ("on" if on else "off") + "  (change any time: sm config set tab on|off)")
+
+
 def _prompt_credential_setup():
     # B9: with no keyboard (scripted/CI install, SM_NONINTERACTIVE) an interactive prompt
     # aborts the whole command with exit 3. Say what to do next and finish cleanly.
@@ -278,6 +294,7 @@ def install(dry_run):
         console.print()
         console.print("[dim]Next step:[/dim] run [bold cyan]sm config[/bold cyan] to set up API keys")
         _prompt_credential_setup()
+        _prompt_tab_autocomplete()
     elif dry_run:
         console.print("[dim]Dry run complete -- no changes made.[/dim]")
     else:

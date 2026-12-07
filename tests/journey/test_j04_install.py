@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.journey import term as T
+from tests.journey.flows import interactive_install
 
 pytestmark = [
     pytest.mark.journey,
@@ -19,13 +20,8 @@ REPO = Path(__file__).resolve().parents[2]
 SM = f'"{sys.executable}" -m shellmate.cli.main'
 
 
-def _install(t):
-    t.paste(f"& {SM} install")
-    t.press("Enter")
-    assert t.wait_for_text("configure API keys now", timeout=40), t.screen_text()
-    t.type("n")
-    t.press("Enter")
-    t.wait_for_idle(1.0, timeout=20)
+def _install(t, tab="n"):
+    interactive_install(t, keys="n", tab=tab)
 
 
 def _profile(home) -> Path:

@@ -61,3 +61,31 @@ def test_status_shows_the_setting(sm):
     sm("config", "set", "tab", "on")
     r = sm("status")
     assert re.search(r"Tab autocomplete:?\s*on", r.stdout, re.I), r.stdout
+
+
+# --- the install-time question (real terminal) -------------------------------------------
+from tests.journey import term as T  # noqa: E402
+from tests.journey.flows import interactive_install  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+_REPO = Path(__file__).resolve().parents[2]
+_needs_term = pytest.mark.skipif(not T.available() or not T.find_pwsh(), reason="needs pywinpty, pyte, pwsh")
+
+
+@_needs_term
+@pytest.mark.parametrize("answer,expected", [("y", "true"), ("n", "false"), ("", "false")])
+def test_install_asks_once_and_defaults_to_no(user_env, home, answer, expected):
+    t = T.Terminal.launch(env={**user_env, "SM_NONINTERACTIVE": None}, cwd=str(_REPO), name=f"j20-install-{answer or 'enter'}")
+    try:
+        interactive_install(t, keys="n", tab=answer)
+        t.screenshot("after-install")
+    finally:
+        t.close()
+    assert re.search(rf"tab_autocomplete:\s*{expected}", _yaml(home)), _yaml(home)
+
+
+def test_scripted_install_never_asks_and_leaves_tab_off(sm, home):
+    r = sm("install", stdin="")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "accept ShellMate suggestions" not in r.stdout, "scripted install asked the Tab question"
+    assert not re.search(r"tab_autocomplete:\s*true", _yaml(home))

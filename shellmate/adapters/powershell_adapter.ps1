@@ -328,11 +328,45 @@ if ($canPredict -and $env:SM_UNSAFE_SCRIPT_PREDICTOR -eq "1") {
     }
 }
 
-# Path B: Tab override ghost-text when predictor is unavailable
+# --- Tab: opt-in only ---------------------------------------------------------
+# Setting `ui.tab_autocomplete` (config.yaml, default OFF; `sm config set tab on|off`).
+# OFF -> Tab is exactly the user's own completion. ON -> Tab accepts a ShellMate
+# suggestion, and falls back to the user's own completion when there is none.
+# The setting is re-read on every Tab press, so changing it needs no new shell.
+$global:SMOrigTabFunction = "TabCompleteNext"
+try {
+    $smBound = Get-PSReadLineKeyHandler -Bound | Where-Object { $_.Key -eq "Tab" } | Select-Object -First 1
+    if ($smBound -and $smBound.Function -and
+        [Microsoft.PowerShell.PSConsoleReadLine].GetMethod([string]$smBound.Function)) {
+        $global:SMOrigTabFunction = [string]$smBound.Function   # e.g. MenuComplete if the user chose it
+    }
+} catch {}
+
+function Get-ShellMateTabSetting {
+    try {
+        $dir = if ($env:APPDATA) { Join-Path $env:APPDATA "ShellMate" }
+               elseif ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME "shellmate" }
+               else { Join-Path $HOME ".config/shellmate" }
+        $f = Join-Path $dir "config.yaml"
+        if (-not (Test-Path $f)) { return $false }
+        return [bool](Select-String -Path $f -Pattern '^\s*tab_autocomplete:\s*true\s*$' -Quiet)
+    } catch { return $false }
+}
+
+function Invoke-ShellMateNativeTab {
+    $fn = $global:SMOrigTabFunction
+    [Microsoft.PowerShell.PSConsoleReadLine]::$fn()
+}
+
+# Path B: Tab handler (the only suggestion path while the ghost-text predictor is disabled)
 if (-not $script:ShellMatePredictorRegistered) {
     try {
         Set-PSReadLineKeyHandler -Key Tab -ScriptBlock {
             param($key, $arg)
+            if (-not (Get-ShellMateTabSetting)) {
+                Invoke-ShellMateNativeTab   # opt-in feature is off: not ours to touch
+                return
+            }
             $line = $null; $cursor = $null
             [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
             if ($null -eq $line) { $line = "" }
@@ -399,7 +433,7 @@ if (-not $script:ShellMatePredictorRegistered) {
                     return
                 }
             } catch {}
-            [Microsoft.PowerShell.PSConsoleReadLine]::MenuComplete()
+            Invoke-ShellMateNativeTab   # no ShellMate suggestion: the user's own completion
         }
     } catch {
         Write-Verbose "ShellMate: Tab ghost-text handler unavailable: $_"

@@ -48,6 +48,7 @@ KEYS = {
     "Ctrl+U": "\x15",
     "Ctrl+Space": "\x00",
     "Shift+Tab": "\x1b[Z",
+    "F12": "\x1b[24~",
 }
 
 # Secrets are blanked out of every saved screenshot.
