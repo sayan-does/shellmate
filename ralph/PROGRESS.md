@@ -11,7 +11,7 @@ _(written in Phase 6)_
 - [x] P1 Journey inventory (code first, docs second)
 - [x] P2a.1 `tests/journey/term.py` ConPTY+pyte driver with a Playwright-like API
 - [x] P2a.2 Driver self-test (type → echo → screen matches): 6 tests, 10/11 full runs green; the 1 red was a colour read racing a redraw, mitigated (wait_for_idle + last-match), re-verify
-- [ ] P2a.3 Visible Windows Terminal tab driver (pywinauto or computer-use fallback)
+- [~] P2a.3 Visible Windows Terminal tab driver: code written (tests/journey/visible.py, own window, foreground check before every key), **BLOCKED**: see Decisions
 - [ ] P2b One journey test per inventory row; `journey`/`live`/`visible` markers in pytest.ini
 - [ ] P3 Fix bugs one at a time (see Bugs found). Gate: all rows works/skip, no new baseline failures, visible pass
 - [ ] P4 Opt-in Tab autocomplete (config, status, wizard, PS adapter, bash/ble/zsh, tests)
@@ -77,10 +77,12 @@ Docs vs code:
 - **B12 (confirmed, UX):** `rm -rf ./build` shows `[BROKEN]` and scope "broken workflow detected": reads like a ShellMate bug, not advice. Reword.
 
 ## Decisions needing the user
+- **BLOCKED P2a.3 (visible Windows Terminal tab):** every `wt.exe` launch from this session (4 attempts: `-w new`, `Start-Process`, named window) opened NO window and spawned a `consent.exe` (UAC prompt); 4 are pending (PIDs 17892, 22916, 27328, 30908). I did not approve or kill them; **please Deny/dismiss them**. I also closed one wt usage dialog that my bad args caused. The visible layer is now opt-in (`SM_VISIBLE_OK=1`). Options: (a) you open a terminal tab yourself and tell me to drive it with the computer-use skill; (b) accept Layer 1 (real ConPTY terminal with real keystrokes + rendered-screen screenshots) as the real-terminal proof and skip Layer 2; (c) you run `wt -w 0 new-tab --title ShellMate-E2E pwsh` once and I attach by title. Layer 1 already presses real keys in a real pwsh, so I recommend (b) unless you want pixel screenshots.
 - `.gitignore` ends with `/tests/` (original). Tracked test files exist only because they were force-added. I committed `tests/journey/*.py` the same way (`git add -f`, sources only, never `artifacts/`). I accidentally broke the `/tests/` line once (fixed, restored byte-for-byte from 86405a4). Confirm you want the journey tests tracked.
 - The ralph stop hook needs `jq` (now installed via winget). Restart Claude Code and re-run /ralph-loop so the hook can re-feed the prompt.
 
 ## Log
+- iter 8: tried the visible layer (see Decisions: blocked by UAC prompts). Disabled by default. pywinauto 0.6.9 + pillow installed (pip).
 - iter 7: test_j16_analysis.py (real daemon, no key, same socket calls as the adapter): J16 instant annotation, J17 consequence_preview shape, J19 brackets stripped = green; B10 red. Found B10-B12. Phase 2b status: J01-J12, J15-J17, J20-J21 covered; J14/J18/J13 red or blocked by B3; J05 (interactive key entry), J19 query answer, J22/J23 (bash adapters, static only) still to do; visible-tab layer (P2a.3) not started.
 - iter 6: test_j11_uninstall_and_tab.py. J11 uninstall (+ --dry-run) = works. J14 = BROKEN: on PS 7 the predictor registers (so the Tab fallback is never installed), but the predictor is too slow (B3) so there is no ghost text AND Tab does nothing useful. Same root cause as B3; the fix must give PS7 users a working suggestion path. Added Terminal.run(cmd) (waits for a sentinel, not for quiet time; the quiet-time wait I used first returned before slow commands printed anything). Observation: uninstall removes the profile line but leaves ~/.shellmate/adapters/*.ps1 behind.
 - iter 5: tests/journey/test_j08_daemon_lifecycle.py (3 tests, real daemon in a real pwsh): enable -> Ready, status (5 agents, keys not_configured), raw IPC health + /instant-check hit/miss, disable, status Stopped, enable twice, disable when idle: all green; mutation-checked. conftest.daemon_guard: skips if port 9823 is already held (never touches a real daemon), always runs `sm disable`, kills leftovers matched by the fake USERPROFILE, fails if anything leaks. Found + killed one orphan daemon that MY earlier test had leaked (the removed `sm enable` hint test); `sm enable` always leaves a detached daemon, so every daemon test needs the guard.
