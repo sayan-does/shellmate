@@ -104,3 +104,15 @@ def test_b13_enter_still_works_right_after_defining_a_function(user_env):
         assert output_lines, "the command never ran:\n" + out
     finally:
         t.close()
+
+
+def test_b8_block_message_has_no_mojibake(pw):
+    """B8: the rule text contains an emoji; on a Windows console it printed as '??'."""
+    pw.type("rm -rf /")
+    pw.press("Enter")
+    assert pw.wait_for_text("BLOCKING", timeout=15), pw.screen_text()
+    row = next(l for l in pw.lines() if "BLOCKING" in l)
+    pw.screenshot("blocked-text")
+    assert "?" not in row, f"garbled characters in the block message: {row!r}"
+    assert "DANGER" in row and "filesystem" in row, row
+    pw.press("Ctrl+C")

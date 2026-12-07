@@ -30,11 +30,21 @@ function Get-ShellMatePython {
     return $null
 }
 
+# B8: rule/AI text may contain emoji. A Windows console on an OEM code page cannot encode
+# them and prints "??", so reduce display text to printable ASCII (and tidy the gaps).
+function ConvertTo-ShellMateDisplayText {
+    param([string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return "" }
+    $t = [regex]::Replace($Text, '[^ -~]+', ' ')
+    return ([regex]::Replace($t, '\s{2,}', ' ')).Trim()
+}
+
 function Show-ShellMateAnnotation {
     param(
         [string]$Text,
         [string]$Severity = "MEDIUM"
     )
+    $Text = ConvertTo-ShellMateDisplayText $Text
     if ([string]::IsNullOrWhiteSpace($Text)) { return }
 
     $ESC = [char]27
@@ -65,6 +75,9 @@ function Show-ShellMateConsequence {
         [string]$SuggestedFix = "",
         [string]$Severity = "MEDIUM"
     )
+    $WhatHappens = ConvertTo-ShellMateDisplayText $WhatHappens
+    $Scope = ConvertTo-ShellMateDisplayText $Scope
+    $SuggestedFix = ConvertTo-ShellMateDisplayText $SuggestedFix
     $ESC = [char]27
     $color = if ($Severity -in @("HIGH","CRITICAL","blocking")) { "${ESC}[91m" } `
              elseif ($Severity -in @("SAFE","LOW")) { "${ESC}[92m" } `
