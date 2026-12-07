@@ -81,3 +81,22 @@ def test_j13_ghost_text_appears_for_a_partial_git_command(pw):
     tail = pw.line(row)[col:]
     assert "git push" in tail or "git pull" in tail, f"no ghost text after 'git pu': {tail!r}"
     pw.press("Ctrl+C")
+
+
+def test_b13_enter_still_works_right_after_defining_a_function(user_env):
+    """B13: load the adapter, define a function, then run an ordinary command.
+    The Enter handler must not throw, and the command must actually run (also seen
+    in a visible tab as 'An exception occurred in custom key handler')."""
+    t = T.Terminal.launch(adapter=ADAPTER, env=user_env, cwd=str(REPO), name="b13", settle=4.0)
+    try:
+        t.run_silent("function global:rm { 'RM-STUB' }", settle=1.5)
+        t.paste("Write-Output 'b13-ran-ok'")
+        t.press("Enter")
+        time.sleep(3.0)
+        t.screenshot("after-enter")
+        out = t.screen_text()
+        assert "exception occurred" not in out, out
+        output_lines = [l for l in t.lines() if l.strip() == "b13-ran-ok"]
+        assert output_lines, "the command never ran:\n" + out
+    finally:
+        t.close()

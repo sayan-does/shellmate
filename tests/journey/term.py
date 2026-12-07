@@ -105,6 +105,7 @@ class Terminal:
         rows: int = 40,
         name: str = "term",
         settle: float = 3.0,
+        load_profile: bool = False,
     ) -> "Terminal":
         """Start `shell` in a ConPTY. If `adapter` is given, dot-source it the
         way a user's $PROFILE does (after PSReadLine is live)."""
@@ -128,7 +129,7 @@ class Terminal:
         full_env.pop("SHELL", None)  # a PowerShell user has no $SHELL
         # -NoProfile: the test, not the user's profile, decides what loads.
         proc = PtyProcess.spawn(
-            [exe, "-NoProfile", "-NoLogo", "-NoExit"],
+            [exe] + ([] if load_profile else ["-NoProfile"]) + ["-NoLogo", "-NoExit"],
             dimensions=(rows, cols),
             cwd=cwd,
             env=full_env,

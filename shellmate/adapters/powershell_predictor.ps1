@@ -48,29 +48,31 @@ class ShellMatePredictor : System.Management.Automation.Subsystem.Prediction.ICo
     ) {
         $input = $context.InputAst.Extent.Text
         if ([string]::IsNullOrWhiteSpace($input) -or $input.Length -lt 3) {
-            return [System.Management.Automation.Subsystem.Prediction.SuggestionPackage]::new(@())
+            return $null  # SuggestionPackage cannot be built with zero entries; null = no suggestion
         }
 
         try {
             if (-not $this.PythonPath -or -not (Test-Path $this.ClientPath)) {
-                return [System.Management.Automation.Subsystem.Prediction.SuggestionPackage]::new(@())
+                return $null  # SuggestionPackage cannot be built with zero entries; null = no suggestion
             }
             $raw = & $this.PythonPath $this.ClientPath "--complete" $input 2>$null | Out-String
             if (-not $raw) {
-                return [System.Management.Automation.Subsystem.Prediction.SuggestionPackage]::new(@())
+                return $null  # SuggestionPackage cannot be built with zero entries; null = no suggestion
             }
             $result = $raw | ConvertFrom-Json
             if (-not $result.completions) {
-                return [System.Management.Automation.Subsystem.Prediction.SuggestionPackage]::new(@())
+                return $null  # SuggestionPackage cannot be built with zero entries; null = no suggestion
             }
-            $suggestions = @(
-                $result.completions | ForEach-Object {
-                    [System.Management.Automation.Subsystem.Prediction.PredictiveSuggestion]::new([string]$_)
-                }
-            )
+            # A typed List is required: passing @() / an untyped array makes PowerShell hand the
+            # constructor null -> ArgumentNullException on every keystroke.
+            $suggestions = [System.Collections.Generic.List[System.Management.Automation.Subsystem.Prediction.PredictiveSuggestion]]::new()
+            foreach ($c in $result.completions) {
+                $suggestions.Add([System.Management.Automation.Subsystem.Prediction.PredictiveSuggestion]::new([string]$c))
+            }
+            if ($suggestions.Count -eq 0) { return $null }
             return [System.Management.Automation.Subsystem.Prediction.SuggestionPackage]::new($suggestions)
         } catch {
-            return [System.Management.Automation.Subsystem.Prediction.SuggestionPackage]::new(@())
+            return $null  # SuggestionPackage cannot be built with zero entries; null = no suggestion
         }
     }
 }
