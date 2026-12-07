@@ -31,6 +31,59 @@ _shellmate_resolve_root() {
   echo "$root"
 }
 
+_SHELLMATE_TTY="${_SHELLMATE_TTY:-/dev/tty}"
+_SHELLMATE_STATE_FILE="${_SHELLMATE_STATE_FILE:-${XDG_RUNTIME_DIR:-/tmp}/shellmate-confirm-$$}"
+_SHELLMATE_PREVIEW_ROWS=0
+
+# JSON that carries preview_lines -> ANSI lines on stdout (colour by role: red=stop,
+# yellow=careful, green=Try, grey=Why). The LAYOUT is computed once, in Python.
+_shellmate_print_preview() {
+  python3 -c '
+import sys, json
+sgr = {"caution": "91", "warning": "93", "suggestion": "92", "dim": "90"}
+try:
+    lines = json.loads(sys.argv[1]).get("preview_lines") or []
+except Exception:
+    lines = []
+for l in lines:
+    print("\033[%sm%s\033[0m" % (sgr.get(l.get("role"), "0"), l.get("text", "")))
+' "$1" 2>/dev/null
+}
+
+# Draw the preview UNDER the prompt: make room (IND scrolls if the prompt is on the last row),
+# save the cursor once, put each row at column 1 with relative moves, restore once.
+_shellmate_draw_preview() {
+  local ansi n line i
+  ansi=$(_shellmate_print_preview "$1")
+  [[ -z "$ansi" ]] && return 0
+  n=$(printf '%s\n' "$ansi" | wc -l | tr -d ' ')
+  {
+    for ((i = 0; i < n; i++)); do printf '\033D'; done
+    printf '\033[%dA\033%s' "$n" 7
+    while IFS= read -r line; do printf '\033[1B\033[1G\033[2K%s' "$line"; done <<< "$ansi"
+    printf '\033%s' 8
+  } >"$_SHELLMATE_TTY" 2>/dev/null || true
+  _SHELLMATE_PREVIEW_ROWS=$n
+  # the async path runs in a subshell: leave the row count where the parent can read it
+  printf '%s' "$n" >"${_SHELLMATE_STATE_FILE}.rows" 2>/dev/null || true
+}
+
+_shellmate_clear_preview() {
+  local rows=$_SHELLMATE_PREVIEW_ROWS i f="${_SHELLMATE_STATE_FILE}.rows"
+  if [[ -f "$f" ]]; then
+    local fr; fr=$(<"$f")
+    [[ "$fr" =~ ^[0-9]+$ ]] && (( fr > rows )) && rows=$fr
+    rm -f "$f"
+  fi
+  (( rows > 0 )) || return 0
+  {
+    printf '\033%s' 7
+    for ((i = 0; i < rows; i++)); do printf '\033[1B\033[1G\033[2K'; done
+    printf '\033%s' 8
+  } >"$_SHELLMATE_TTY" 2>/dev/null || true
+  _SHELLMATE_PREVIEW_ROWS=0
+}
+
 _shellmate_render_annotation() {
   # Render annotation below command line without moving cursor permanently.
   # Uses ble.sh canvas when available; falls back to ANSI save/restore.
@@ -53,105 +106,42 @@ _shellmate_clear_annotation() {
   fi
 }
 
-_shellmate_render_consequence() {
-  # Render up to 3 consequence lines below the prompt using ANSI save/restore.
-  local line1="$1" line2="$2" line3="${3:-}"
-  if type ble/canvas/put.draw &>/dev/null; then
-    ble/canvas/put.draw "${line1}"
-  else
-    printf '\e[s\e[1B\e[2K%b' "${line1}" >/dev/tty 2>/dev/null || true
-    printf '\e[2B\e[2K%b' "${line2}" >/dev/tty 2>/dev/null || true
-    if [[ -n "$line3" ]]; then
-      printf '\e[3B\e[2K%b' "${line3}" >/dev/tty 2>/dev/null || true
-    fi
-    printf '\e[u' >/dev/tty 2>/dev/null || true
-  fi
-}
-
 _shellmate_show_consequence_async() {
   local cmd="$1"
-  # Show placeholder immediately
-  _shellmate_render_consequence "\e[90m  ⚙ Analyzing…\e[m" "" ""
+  # quiet placeholder now; replaced (or cleared) when the answer arrives
+  _shellmate_clear_preview
+  _shellmate_draw_preview '{"preview_lines":[{"text":"  Checking...","role":"dim"}]}'
   _shellmate_cancel_debounce
 
   (
-    local sm_path
+    local sm_path raw first_role
     sm_path=$(_shellmate_resolve_root)
-    local raw
-    raw=$(timeout 1.5 python3 -c "
-import sys, json, threading
-sys.path.insert(0, r'''$sm_path''')
-from ipc.client import analyze_partial_debounced
-holder = {}
-done = threading.Event()
-def _cb(r): holder['r'] = r; done.set()
-analyze_partial_debounced(sys.argv[1], _cb)
-done.wait(timeout=1.2)
-result = holder.get('r') or {}
-cp = result.get('consequence_preview') or {}
-print(json.dumps({
-    'what_happens': cp.get('what_happens', ''),
-    'scope': cp.get('scope', ''),
-    'reversible': cp.get('reversible', True),
-    'suggested_fix': cp.get('suggested_fix', ''),
-    'severity': result.get('severity', 'MEDIUM'),
-}))
-" "$cmd" 2>/dev/null)
-
-    if [[ -z "$raw" ]]; then return; fi
-
-    local what_happens scope reversible suggested_fix severity
-    what_happens=$(python3 -c "import sys,json; d=json.loads(sys.argv[1]); print(d.get('what_happens',''))" "$raw" 2>/dev/null)
-    scope=$(python3 -c "import sys,json; d=json.loads(sys.argv[1]); print(d.get('scope',''))" "$raw" 2>/dev/null)
-    reversible=$(python3 -c "import sys,json; d=json.loads(sys.argv[1]); print('No' if not d.get('reversible',True) else 'Yes')" "$raw" 2>/dev/null)
-    suggested_fix=$(python3 -c "import sys,json; d=json.loads(sys.argv[1]); print(d.get('suggested_fix',''))" "$raw" 2>/dev/null)
-    severity=$(python3 -c "import sys,json; d=json.loads(sys.argv[1]); print(d.get('severity','MEDIUM'))" "$raw" 2>/dev/null)
-
-    # Color scheme mirrors shellmate/ui/colors.py: caution=91 red, warning=93
-    # yellow, suggestion/safe=92 green.
-    local color="\e[93m"
-    [[ "$severity" == "HIGH" || "$severity" == "CRITICAL" || "$severity" == "blocking" ]] && color="\e[91m"
-    [[ "$severity" == "SAFE" || "$severity" == "LOW" ]] && color="\e[92m"
-
-    local line1 line2 line3=""
-    line1="${color}  → ${what_happens}\e[m"
-    line2="${color}  → Reversible: ${reversible}  |  ${scope}\e[m"
-    # A suggested fix is a suggestion -> green (92), not dim.
-    [[ -n "$suggested_fix" ]] && line3="\e[92m  → Safe alt: ${suggested_fix}\e[m"
-
-    # Gate HIGH/CRITICAL on second Enter
-    if [[ "$severity" == "HIGH" || "$severity" == "CRITICAL" || "$severity" == "blocking" ]]; then
-      _SHELLMATE_CONSEQUENCE_REQUIRE_CONFIRM="$cmd"
-      line2="${line2}  \e[91m[Press Enter again to execute]\e[m"
+    # run BY PATH from this adapter's own package; the daemon lays the preview out for our width
+    raw=$(timeout 2 python3 "$sm_path/ipc/ps_client.py" "$cmd" --width "${COLUMNS:-80}" 2>/dev/null)
+    _shellmate_clear_preview
+    [[ -z "$raw" ]] && exit 0
+    _shellmate_draw_preview "$raw"
+    first_role=$(python3 -c 'import sys,json; l=json.loads(sys.argv[1]).get("preview_lines") or []; print(l[0].get("role","") if l else "")' "$raw" 2>/dev/null)
+    # This runs in a background subshell, so a variable set here would never reach the shell
+    # that handles Enter (B20). Hand the "needs a second Enter" state over through a file.
+    if [[ "$first_role" == "caution" ]]; then
+      printf '%s' "$cmd" >"$_SHELLMATE_STATE_FILE"
+    else
+      rm -f "$_SHELLMATE_STATE_FILE"
     fi
-
-    _shellmate_render_consequence "$line1" "$line2" "$line3"
   ) &
   _SHELLMATE_DEBOUNCE_PID=$!
 }
 
 sm_instant_check() {
-  # Returns 0 if catastrophic match, 1 otherwise. Prints JSON to stdout.
-  local cmd="$1"
-  local sm_path
+  # Returns 0 on a catastrophic match. Prints the matcher's JSON (incl. preview_lines).
+  # The script is run BY PATH from the same package as this adapter, never a stale copy.
+  local cmd="$1" sm_path result
   sm_path=$(_shellmate_resolve_root)
   [[ -z "$sm_path" ]] && return 1
-
-  local result
-  result=$(python3 -c "
-import sys, json
-sys.path.insert(0, r'''$sm_path''')
-from rules.catastrophic_matcher import match_catastrophic
-cmd = sys.argv[1]
-print(json.dumps(match_catastrophic(cmd)))
-" "$cmd" 2>/dev/null)
-
-  if [[ "$result" == *'"matched": true'* ]] || [[ "$result" == *'"matched":true'* ]]; then
-    echo "$result"
-    return 0
-  fi
+  result=$(python3 "$sm_path/rules/catastrophic_matcher.py" "$cmd" --width "${COLUMNS:-80}" 2>/dev/null)
   echo "$result"
-  return 1
+  [[ "$result" == *'"matched": true'* || "$result" == *'"matched":true'* ]]
 }
 
 _shellmate_cancel_debounce() {
@@ -198,20 +188,8 @@ if not done.wait(timeout=1.0):
     raise SystemExit(0)
 
 result = holder.get('r') or {}
-ann = result.get('annotation') or result.get('consequence_preview') or ''
-if isinstance(ann, dict):
-    ann = ann.get('what_happens') or ann.get('summary') or ''
-sev = str(result.get('severity', 'MEDIUM'))
-if not ann:
-    print('')
-else:
-    if sev in ('blocking', 'CRITICAL', 'HIGH'):
-        icon = '⚠️'
-    elif sev in ('SAFE', 'info', 'LOW'):
-        icon = 'ℹ️'
-    else:
-        icon = 'ℹ️'
-    print(f'{icon} {str(ann)[:80]}')
+lines = result.get('preview_lines') or []
+print(lines[0].get('text', '')[:100] if lines else '')
 " "$cmd" 2>/dev/null)
     if [[ -n "$annotation" ]]; then
       # Replace placeholder in-place (do not append)
@@ -237,7 +215,7 @@ function ble/widget/shellmate-on-keystroke {
   if instant_json=$(sm_instant_check "$cmd"); then
     _SHELLMATE_NEEDS_CONFIRM="$cmd"
     _shellmate_cancel_debounce
-    _shellmate_render_annotation "⚡ BLOCKING — Analyzing..."
+    _shellmate_render_annotation "[STOP] Looks dangerous. Checking..."
     # Kick pipeline anyway so placeholder is replaced with full consequence
     _shellmate_start_debounce "$cmd"
   else
@@ -253,33 +231,39 @@ function ble/widget/shellmate-check-catastrophic {
   local instant_json
   if instant_json=$(sm_instant_check "$line"); then
     _SHELLMATE_NEEDS_CONFIRM="$line"
-    _shellmate_render_annotation "⚡ BLOCKING — Type again to confirm"
+    _shellmate_render_annotation "[STOP] Looks dangerous. Press Enter to see why."
   else
     _SHELLMATE_NEEDS_CONFIRM=""
   fi
 }
 
 function ble/widget/shellmate-before-exec {
-  # Gate 1: catastrophic double-tap
-  if [[ -n "$_SHELLMATE_NEEDS_CONFIRM" ]]; then
-    if [[ "$_SHELLMATE_LAST_DANGEROUS" != "$_SHELLMATE_NEEDS_CONFIRM" ]]; then
-      _SHELLMATE_LAST_DANGEROUS="$_SHELLMATE_NEEDS_CONFIRM"
-      echo -e "\e[91m⛔ Confirmation required. Type command again.\e[m"
+  local line="${READLINE_LINE}"
+
+  # Gate 1: a catastrophic command is explained once; the second Enter is the explicit confirm
+  local instant_json
+  if instant_json=$(sm_instant_check "$line"); then
+    if [[ "$_SHELLMATE_LAST_DANGEROUS" != "$line" ]]; then
+      _SHELLMATE_LAST_DANGEROUS="$line"
+      _shellmate_print_preview "$instant_json"
       return 1
     fi
   fi
 
-  # Gate 2: consequence preview requires second Enter for HIGH/CRITICAL
-  local current_cmd="${READLINE_LINE}"
-  if [[ -n "$_SHELLMATE_CONSEQUENCE_REQUIRE_CONFIRM" && \
-        "$_SHELLMATE_CONSEQUENCE_REQUIRE_CONFIRM" == "$current_cmd" ]]; then
-    if [[ "$_SHELLMATE_CONSEQUENCE_CONFIRM_ARMED" != "$current_cmd" ]]; then
-      _SHELLMATE_CONSEQUENCE_CONFIRM_ARMED="$current_cmd"
-      echo -e "\e[91m[Press Enter again to execute]\e[m"
+  # Gate 2: a HIGH/CRITICAL consequence preview needs a second Enter. The state comes from a
+  # file because the preview is produced in a background subshell (B20).
+  local required=""
+  [[ -f "$_SHELLMATE_STATE_FILE" ]] && required=$(<"$_SHELLMATE_STATE_FILE")
+  [[ -z "$required" ]] && required="$_SHELLMATE_CONSEQUENCE_REQUIRE_CONFIRM"
+  if [[ -n "$required" && "$required" == "$line" ]]; then
+    if [[ "$_SHELLMATE_CONSEQUENCE_CONFIRM_ARMED" != "$line" ]]; then
+      _SHELLMATE_CONSEQUENCE_CONFIRM_ARMED="$line"
+      printf '\033[91m%s\033[0m\n' "Press Enter again only if you are sure."
       return 1
     fi
     _SHELLMATE_CONSEQUENCE_REQUIRE_CONFIRM=""
     _SHELLMATE_CONSEQUENCE_CONFIRM_ARMED=""
+    rm -f "$_SHELLMATE_STATE_FILE"
   else
     _SHELLMATE_CONSEQUENCE_CONFIRM_ARMED=""
   fi
