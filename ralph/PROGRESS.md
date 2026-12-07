@@ -7,7 +7,7 @@ Verified by commands run in the final iteration (iter 31):
 
 | Check | Result |
 |---|---|
-| Unit suite (`tests/` minus journey/e2e/windows) | **215 passed** (baseline was 155; README drift guards 24 more run in the same folder) |
+| Unit suite (`tests/` minus journey/e2e/windows) | **215 passed** (baseline was 155; includes the 24 README drift guards) |
 | Journey suite (`pytest tests/journey -m "not visible and not live"`) | **236 passed, 0 expected failures** (J13 now passes), 3 opt-in visible tests deselected, 10.5 min (re-run after the predictor work, iter 33) |
 | Slow e2e + spike folders (`tests/e2e tests/phase1_spike`, `--timeout=60`) | baseline **47 failed / 52 passed** -> **99 passed / 14 skipped / 0 failed** (the 5 left failures were old tests asserting wording/behaviour changed on purpose; updated, re-run green) |
 | Import smoke (cli, daemon, ipc, providers, ui, matcher) | OK |
