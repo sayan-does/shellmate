@@ -50,6 +50,8 @@ def match_catastrophic(command_string):
                         "category": rule["category"],
                         "severity": rule["severity"],
                         "message": rule["message"],
+                        "why": rule.get("why", ""),
+                        "try": rule.get("try", ""),
                         "confirm_required": rule.get("confirm_required", True),
                     }
         elif _match_rule(parsed, command_string, rule):
@@ -59,6 +61,8 @@ def match_catastrophic(command_string):
                 "category": rule["category"],
                 "severity": rule["severity"],
                 "message": rule["message"],
+                "why": rule.get("why", ""),
+                "try": rule.get("try", ""),
                 "confirm_required": rule.get("confirm_required", True),
             }
     

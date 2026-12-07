@@ -249,3 +249,68 @@ def format_cached_annotation(
         return ""
     text = f"{icon} {msg}"
     return colors.by_severity(text, risk) if color else text
+
+
+# --------------------------------------------------------------------------------------
+# One preview format for every surface (see docs/TUI_REDESIGN.md section 4b):
+#
+#   [STOP] <what happens>
+#          Why: <why it matters>
+#          Try: <a safer command>
+#
+# Safe commands produce NOTHING. Plain ASCII. Wraps to the terminal width. Colour roles:
+# red = stop, yellow = careful, green = the Try line, dim = the Why line.
+# --------------------------------------------------------------------------------------
+
+_STOP = {"CRITICAL", "HIGH", "BLOCKING"}
+_QUIET = {"SAFE", "LOW", "INFO"}
+_NARROW = 60  # below this many columns the Why line is dropped
+
+
+def format_preview(
+    severity: Optional[str],
+    what: str,
+    why: str = "",
+    try_: str = "",
+    *,
+    width: int = 80,
+    color: bool = False,
+) -> str:
+    """Return the 1-3 line preview, or "" when there is nothing to say."""
+    import textwrap
+
+    sev = str(severity or "").strip().upper()
+    what = (what or "").strip()
+    if sev in _QUIET or not what:
+        return ""
+
+    stop = sev in _STOP
+    label = "[STOP]" if stop else "[CAREFUL]"
+    role = "caution" if stop else "warning"
+    pad = " " * (len(label) + 1)
+    width = max(int(width or 80), 30)
+
+    def paint(line: str, r: str) -> str:
+        return colors.colorize(line, r) if color else line
+
+    out = []
+    for line in textwrap.wrap(
+        what, width=width, initial_indent=f"{label} ", subsequent_indent=pad,
+        break_long_words=False, break_on_hyphens=False,
+    ):
+        out.append(paint(line, role))
+
+    def section(tag: str, text: str, r: str):
+        text = (text or "").strip()
+        if not text:
+            return
+        for line in textwrap.wrap(
+            text, width=width, initial_indent=f"{pad}{tag}: ", subsequent_indent=pad + " " * (len(tag) + 2),
+            break_long_words=False, break_on_hyphens=False,
+        ):
+            out.append(paint(line, r))
+
+    if width >= _NARROW:
+        section("Why", why, "dim")
+    section("Try", try_, "suggestion")
+    return "\n".join(out)
