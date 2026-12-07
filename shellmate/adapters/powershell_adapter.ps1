@@ -297,7 +297,15 @@ $canPredict = (
     $psrl.Version -ge [Version]"2.1"
 )
 
-if ($canPredict) {
+# DISABLED (B3/B13): a *script* class predictor is invoked by PSReadLine on background
+# threads at every keystroke. That runs script in the same runspace the Enter handler
+# needs and corrupts it: with the predictor loaded, Enter throws "An exception occurred
+# in custom key handler ... 'Invoke-ShellMateInstantCheck' is not recognized" and no
+# command is ever submitted (proven by bisecting: predictor off = no errors, on = errors).
+# Ghost text needs a compiled (Add-Type C#) predictor that only reads an in-memory cache;
+# until then the Tab handler below is the suggestion path. Set SM_UNSAFE_SCRIPT_PREDICTOR=1
+# to re-enable the old behaviour for debugging only.
+if ($canPredict -and $env:SM_UNSAFE_SCRIPT_PREDICTOR -eq "1") {
     $predictorFile = Join-Path $PSScriptRoot "powershell_predictor.ps1"
     if (Test-Path $predictorFile) {
         # Guard against predictor load/compile failures (e.g. prediction-API

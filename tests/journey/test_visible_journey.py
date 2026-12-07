@@ -34,10 +34,14 @@ def _wait(path: Path, present: bool, timeout=10.0) -> bool:
 @pytest.fixture
 def tab(tmp_path):
     t = V.VisibleTerminal.attach("ShellMate-E2E")
+    t.press("ESC")   # revert any half-typed line left in the tab's buffer
     t.press("^c")
-    t.type("Clear-Host")
+    # The tab is a long-lived shell: earlier adapter loads (and any registered
+    # predictor) live on in that process. Start a FRESH nested pwsh for each test
+    # so we test the adapter as a new session sees it, and exit it afterwards.
+    t.type("pwsh -NoProfile -NoLogo")
     t.press("ENTER")
-    time.sleep(0.8)
+    time.sleep(4.0)
     t.type(f". '{ADAPTER}'")
     t.press("ENTER")
     time.sleep(4.0)  # adapter registers its handlers
@@ -50,8 +54,9 @@ def tab(tmp_path):
     t.tmp = tmp_path
     yield t
     t.press("^c")
-    t.type("Clear-Host")
+    t.type("exit")  # leave the nested pwsh; back to the user's tab shell
     t.press("ENTER")
+    time.sleep(1.0)
 
 
 def test_positive_control_normal_command_runs_with_adapter_loaded(tab):

@@ -63,12 +63,16 @@ def test_j15_second_enter_lets_it_through_only_after_confirm(pw):
 
 
 def test_safe_command_runs_normally_and_is_not_blocked(pw):
-    pw.type("Write-Output 'sm-safe-ok'")
+    # Output is COMPUTED so it cannot be confused with the echoed command line.
+    pw.type("Write-Output ('sm-'+'safe-'+(6*7))")
     pw.press("Enter")
-    pw.expect_text("sm-safe-ok", timeout=15)
+    assert pw.wait_until(lambda: any(l.strip() == "sm-safe-42" for l in pw.lines()), timeout=15), (
+        "the command never produced its output:\n" + pw.screen_text()
+    )
     pw.expect_no_text("BLOCKING", settle=0.5)
 
 
+@pytest.mark.xfail(strict=True, reason="B3: script predictor disabled (it breaks Enter, B13); ghost text needs a compiled predictor")
 def test_j13_ghost_text_appears_for_a_partial_git_command(pw):
     """B3: PSReadLine drops predictor answers slower than ~20ms; a python spawn
     per keystroke is far slower. Expect to see a green suggestion if it works."""
