@@ -5,7 +5,6 @@ from shellmate.parser.command_parser import parse_command
 from shellmate.sanitizer.typo_detector import sanitize
 from shellmate.rules.engine import load_rules, match_rule
 from shellmate.cache.semantic_cache import cache_lookup, cache_store
-from shellmate.providers.router import analyze_risk, generate_remediation
 from shellmate.config.defaults import get_default_config
 
 logger = logging.getLogger("shellmate.pipeline")

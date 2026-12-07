@@ -7,16 +7,26 @@ from __future__ import annotations
 
 from shellmate.config.settings import tab_autocomplete_enabled
 
-_PROVIDER_LABELS = {"groq": "Groq", "openrouter": "OpenRouter", "xai": "Grok"}
 LABEL_WIDTH = 15
 
 
-def ai_providers() -> list:
-    """Names of the AI providers that have a usable key (e.g. ['Groq'])."""
-    try:
-        from shellmate.providers.router import get_provider_status
+# credential name -> provider label. Read from the stored keys (the same source `sm config`
+# uses): importing the provider classes just to ask "is a key set?" pulled in the whole
+# OpenAI client and cost ~2.5 s on every `sm status`.
+_KEY_PROVIDERS = (
+    ("GROQ_API_KEY", "Groq"),
+    ("OPENROUTER_API_KEY", "OpenRouter"),
+    ("XAI_API_KEY", "Grok"),
+)
 
-        return [_PROVIDER_LABELS.get(n, n) for n, info in get_provider_status().items() if info.get("configured")]
+
+def ai_providers() -> list:
+    """Names of the AI providers that have a key (e.g. ['Groq'])."""
+    try:
+        from shellmate.config.credentials import get_credential_status
+
+        status = get_credential_status()
+        return [name for key, name in _KEY_PROVIDERS if status.get(key, {}).get("configured")]
     except Exception:
         return []
 

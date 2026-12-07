@@ -584,6 +584,19 @@ def run_daemon():
                 preload_embedder_async()
             except Exception as e:
                 logger.debug(f"Embedder preload skipped: {e}")
+
+            # The AI client libraries (openai, groq) take ~2 s to import and only the first AI
+            # request needs them. Load them HERE, in a thread after we are already ready, so
+            # `ready` is fast and the first request does not pay for the import.
+            def _preload_providers():
+                import shellmate.providers.router  # noqa: F401
+                import shellmate.orchestration.analysis_graph  # noqa: F401
+
+            try:
+                await asyncio.to_thread(_preload_providers)
+                logger.info("Providers preloaded")
+            except Exception as e:
+                logger.debug(f"Provider preload skipped: {e}")
             for name in ("watcher", "librarian", "environment", "command_chain", "query"):
                 agent_mgr.ensure_started(name)
             # Verify the configured risk model is reachable. Best-effort and
