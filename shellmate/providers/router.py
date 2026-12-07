@@ -131,10 +131,10 @@ async def check_risk_model_reachable():
             "credential": credential_key_for(name),
             "accessible_models": sorted(available)[:12],
             "message": (
-                f"Configured {name} risk model '{model}' is NOT accessible with your "
-                f"{credential_key_for(name)}. AI risk analysis will silently fall back to a "
-                f"static MEDIUM rating. Set providers.risk_analysis.model in config.yaml to a "
-                f"model your key can access (see `sm status` for the accessible list)."
+                f"The AI model '{model}' is not available to your {credential_key_for(name)}, "
+                f"so AI advice is off. Pick one your key can use: "
+                f"sm config set providers.risk_analysis.model <name>. "
+                f"Available: {', '.join(sorted(available)[:5])}."
             ),
         }
     except Exception:
