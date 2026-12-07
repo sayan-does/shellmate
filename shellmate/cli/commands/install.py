@@ -148,6 +148,16 @@ def _dry_run_adapter_plan(shell):
 
 
 def _prompt_credential_setup():
+    # B9: with no keyboard (scripted/CI install, SM_NONINTERACTIVE) an interactive prompt
+    # aborts the whole command with exit 3. Say what to do next and finish cleanly.
+    from shellmate.cli.commands.config import _is_interactive
+
+    if not _is_interactive():
+        click.echo()
+        click.echo("  Add an API key later with: sm config")
+        click.echo("  Until then, ShellMate uses deterministic rule-based analysis.")
+        return
+
     click.echo()
     click.echo(click.style("  -------------------------------------------------", fg="cyan"))
     click.echo(click.style("  ShellMate Credential Setup", bold=True, fg="cyan"))

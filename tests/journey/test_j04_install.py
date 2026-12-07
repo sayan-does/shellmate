@@ -22,7 +22,7 @@ SM = f'"{sys.executable}" -m shellmate.cli.main'
 def _install(t):
     t.paste(f"& {SM} install")
     t.press("Enter")
-    t.wait_for_text("configure API keys now", timeout=40)
+    assert t.wait_for_text("configure API keys now", timeout=40), t.screen_text()
     t.type("n")
     t.press("Enter")
     t.wait_for_idle(1.0, timeout=20)
@@ -42,7 +42,7 @@ def _adapter_path_in(profile_text: str) -> Path:
 
 @pytest.fixture
 def installed(user_env, home):
-    t = T.Terminal.launch(env=user_env, cwd=str(REPO), name="j04-install")
+    t = T.Terminal.launch(env={**user_env, "SM_NONINTERACTIVE": None}, cwd=str(REPO), name="j04-install")
     try:
         _install(t)
         t.screenshot("after-install")
@@ -88,7 +88,7 @@ def test_b1_old_style_profile_line_is_migrated_not_duplicated(user_env, home):
         '# my stuff\n# ShellMate hook\n. "$env:USERPROFILE\\.shellmate\\adapters\\powershell_adapter.ps1"\n',
         encoding="utf-8",
     )
-    t = T.Terminal.launch(env=user_env, cwd=str(REPO), name="j04-migrate")
+    t = T.Terminal.launch(env={**user_env, "SM_NONINTERACTIVE": None}, cwd=str(REPO), name="j04-migrate")
     try:
         _install(t)
     finally:
@@ -104,7 +104,7 @@ def test_b1_end_to_end_installed_profile_actually_blocks_rm_rf(installed, user_e
     catastrophic block really works. `rm` is stubbed: this must never delete anything."""
     t, home = installed
     profile = _profile(home)
-    t2 = T.Terminal.launch(env=user_env, cwd=str(REPO), name="j04-fresh", settle=1.0)
+    t2 = T.Terminal.launch(env={**user_env, "SM_NONINTERACTIVE": None}, cwd=str(REPO), name="j04-fresh", settle=1.0)
     try:
         t2.run_silent(f". '{profile}'", settle=4.0)
         ran = home / "rm-ran.marker"

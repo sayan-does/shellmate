@@ -25,10 +25,10 @@ def _profile_text(home) -> str:
 
 
 def test_j11_uninstall_removes_the_profile_line(user_env, home):
-    t = T.Terminal.launch(env=user_env, cwd=str(REPO), name="j11")
+    t = T.Terminal.launch(env={**user_env, "SM_NONINTERACTIVE": None}, cwd=str(REPO), name="j11")
     try:
         t.paste(f"{SM} install"); t.press("Enter")
-        t.wait_for_text("configure API keys now", timeout=40)
+        assert t.wait_for_text("configure API keys now", timeout=40), t.screen_text()
         t.type("n"); t.press("Enter")
         t.wait_for_idle(1.0, timeout=20)
         assert "powershell_adapter" in _profile_text(home), "install did not write the profile line"
@@ -42,10 +42,10 @@ def test_j11_uninstall_removes_the_profile_line(user_env, home):
 
 
 def test_j11_uninstall_dry_run_changes_nothing(user_env, home):
-    t = T.Terminal.launch(env=user_env, cwd=str(REPO), name="j11-dry")
+    t = T.Terminal.launch(env={**user_env, "SM_NONINTERACTIVE": None}, cwd=str(REPO), name="j11-dry")
     try:
         t.paste(f"{SM} install"); t.press("Enter")
-        t.wait_for_text("configure API keys now", timeout=40)
+        assert t.wait_for_text("configure API keys now", timeout=40), t.screen_text()
         t.type("n"); t.press("Enter")
         t.wait_for_idle(1.0, timeout=20)
         before = _profile_text(home)

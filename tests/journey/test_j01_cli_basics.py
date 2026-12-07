@@ -61,3 +61,14 @@ def test_j06_set_key_then_j07_show_masks_it(sm, home):
     assert secret not in shown.stdout, "full key leaked in `sm config --show`"
     # the unset providers say so plainly
     assert "not set" in shown.stdout
+
+
+def test_b9_install_without_a_keyboard_does_not_prompt_or_abort(sm, home):
+    """B9: scripted installs (CI, provisioning) must finish cleanly: no key prompt,
+    no 'Aborted', exit code 0, and a pointer to `sm config`."""
+    r = sm("install", stdin="")
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, f"exit {r.returncode}:\n{out}"
+    assert "Aborted" not in out, out
+    assert "[Y/n]" not in out, "install asked an interactive question with no keyboard:\n" + out
+    assert "sm config" in out, "no pointer to `sm config` for adding a key:\n" + out
