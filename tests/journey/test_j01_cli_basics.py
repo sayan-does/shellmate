@@ -27,7 +27,7 @@ def test_j02_version(sm):
 def test_j03_unknown_command_is_a_clear_error(sm):
     r = sm("frobnicate")
     assert r.returncode == 2
-    assert "Unknown command" in (r.stdout + r.stderr)
+    assert "unknown command" in (r.stdout + r.stderr)
     assert "--help" in (r.stdout + r.stderr)
 
 

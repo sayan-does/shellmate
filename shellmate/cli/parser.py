@@ -145,8 +145,8 @@ class ShellMateCommandParser:
         if first_arg.endswith(".py") or "test_" in first_arg or "/test" in first_arg or "\\test" in first_arg or "tests/" in first_arg:
             return ParsedCommand(
                 action=Action.HELP,
-                error="No command provided",
-                suggestion="Run 'sm --help' for usage",
+                error="no command given",
+                suggestion="sm --help",
                 exit_code=ExitCode.USAGE_ERROR,
                 no_color=no_color,
                 dry_run=self._dry_run,
@@ -155,8 +155,8 @@ class ShellMateCommandParser:
 
         return ParsedCommand(
             action=Action.HELP,
-            error=f"Unknown command: {first_arg}",
-            suggestion="Run 'sm --help' for usage.",
+            error=f"unknown command '{first_arg}'",
+            suggestion="sm --help",
             exit_code=ExitCode.USAGE_ERROR,
             no_color=no_color,
             dry_run=self._dry_run,

@@ -23,20 +23,16 @@ def _get_console(parsed=None):
 
 
 def print_error_panel(error: str, suggestion: str = None, next_steps: list = None, _console=None):
-    c = _console or console
-    text = Text()
-    text.append("Error: ", style="bold red")
-    text.append(error, style="red")
+    """One plain line on stderr: `sm: <what went wrong>. Try: <what to do>`.
+
+    (Name kept for callers; it is no longer a panel. `next_steps` are ignored.)"""
+    import sys
+
+    err = Console(stderr=True, no_color=bool(getattr(_console, "no_color", False)), highlight=False)
+    line = f"sm: {error}"
     if suggestion:
-        text.append("\n\n")
-        text.append("Suggestion: ", style="bold yellow")
-        text.append(suggestion, style="yellow")
-    if next_steps:
-        text.append("\n\n")
-        text.append("Next steps:", style="bold cyan")
-        for i, step in enumerate(next_steps, 1):
-            text.append(f"\n  {i}. {step}", style="cyan")
-    c.print(Panel(text, border_style="red", title="[bold red]ShellMate Error[/bold red]"))
+        line += f". Try: {suggestion}"
+    err.print(Text(line, style="red"), soft_wrap=True)
 
 
 def print_usage(c: Console = None):
@@ -106,7 +102,7 @@ def main():
         c.print("\n[yellow]Aborted[/]")
         sys.exit(ExitCode.TEMP_ERROR.value)
     except Exception as e:
-        print_error_panel(f"Internal error: {e}", "Run 'sm --help' or check logs", _console=c)
+        print_error_panel(f"internal error: {e}", "sm --help", _console=c)
         sys.exit(ExitCode.INTERNAL_ERROR.value)
 
 
