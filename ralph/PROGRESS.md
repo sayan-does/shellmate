@@ -1,0 +1,77 @@
+# Ralph Progress: journey audit, Tab autocomplete, TUI redesign
+
+Branch: `feat/journey-redesign` (created from `chore/cleanup` @ 86405a4). Never push or merge.
+
+## Summary
+_(written in Phase 6)_
+
+## Checklist
+- [x] P0.1 Create PROGRESS.md
+- [x] P0.2 Baseline: test counts + import smoke
+- [x] P1 Journey inventory (code first, docs second)
+- [ ] P2a.1 `tests/journey/term.py` ConPTY+pyte driver with a Playwright-like API
+- [ ] P2a.2 Driver self-test (type → echo → screen matches)
+- [ ] P2a.3 Visible Windows Terminal tab driver (pywinauto or computer-use fallback)
+- [ ] P2b One journey test per inventory row; `journey`/`live`/`visible` markers in pytest.ini
+- [ ] P3 Fix bugs one at a time (see Bugs found). Gate: all rows works/skip, no new baseline failures, visible pass
+- [ ] P4 Opt-in Tab autocomplete (config, status, wizard, PS adapter, bash/ble/zsh, tests)
+- [ ] P5.1 docs/TUI_REDESIGN.md (surface audit, option audit, design, mockups, migration)
+- [ ] P5.2 Implement redesign surface by surface (real-terminal + visible check each)
+- [ ] P5.3 Journey tests assert new output; `sm --help` fits 80x24
+- [ ] P6 Final verification, walkthrough output, README, summary
+
+## Baseline
+- Import smoke (`shellmate.cli.main`, `shellmate.daemon.server`): OK
+- pytest unit (tests/ minus e2e, e2e_package, windows_e2e, phase1_spike): **155 passed**, 5s
+- pytest tests/e2e + tests/phase1_spike (pytest-timeout=60 installed): **52 passed, 47 failed, 14 skipped**, 15 min. Do not run these folders without `--timeout=60`; they hang otherwise.
+  - Failures: ~all from B7 (stale helper import). Others: test_golden_commands (3), test_layer5_shell_integration (2), likely the same cause or B1. Re-baseline after B7 is fixed.
+  - Skipped: 13 Linux-only, 1 tmux missing.
+
+## Journey inventory
+Built from code (iter 1). Status values: untested, suspect (code reading points to a bug, not yet proven), works, broken.
+
+| # | step | trigger | expected visible result | code | status |
+|---|---|---|---|---|---|
+| J01 | Help | `sm`, `sm -h`, `sm --help` | command list | cli/parser.py, ui/scenes/help.py | untested |
+| J02 | Version | `sm -v` | `ShellMate vX` | cli/main.py, cli/version.py | untested |
+| J03 | Unknown command | `sm foo` | error panel + hint, exit 2 | cli/parser.py | untested |
+| J04 | Install hooks | `sm install` (`--dry-run`) | steps ✓, profile line written, adapter copied | cli/commands/install.py | suspect (B1) |
+| J05 | First-run key entry | after `sm install` prompt / `sm config` interactive | masked key prompt, validated, saved to .env | install._prompt_credential_setup, config._interactive_config | untested |
+| J06 | Set key non-interactive | `sm config set GROQ_API_KEY x` | saved, confirmation | config._config_set | untested |
+| J07 | Show config | `sm config --show` | masked keys, providers, settings | config._show_config | untested |
+| J08 | Enable | `sm enable` | live startup stages → ready, provider warnings | commands/enable.py, daemon/lifecycle.py, startup_ui.py, ui/scenes/enable.py | untested |
+| J09 | Status | `sm status` | daemon/agents/providers/credentials | commands/status.py, ui/scenes/status.py | untested |
+| J10 | Disable | `sm disable` | daemon stopped message | commands/disable.py | untested |
+| J11 | Uninstall | `sm uninstall` (`--dry-run`) | hook removed from profile | commands/uninstall.py | untested |
+| J12 | Adapter loads in shell | open pwsh with profile line | no errors; Enter/Tab handlers; predictor registered on PS≥7.2 | adapters/powershell_adapter.ps1 | suspect (B1) |
+| J13 | Ghost-text suggestions | type `git pu` in pwsh | green inline ghost `git push` | powershell_predictor.ps1 → ipc/ps_client.py --complete | suspect (B3) |
+| J14 | Tab suggestion (fallback path) | Tab when predictor unavailable | 1st Tab ghost, 2nd Tab accept + consequence | powershell_adapter.ps1:310-386 | untested |
+| J15 | Catastrophic block | type `rm -rf /` + Enter | red `[!] BLOCKING`; Enter suppressed; 2nd Enter runs | adapter Enter handler → rules/catastrophic_matcher.py | suspect (B1) |
+| J16 | Post-run annotation | Enter on a risky command | annotation line after a 300ms debounce | adapter Start-ShellMateDebounce → /analyze-partial | untested |
+| J17 | Consequence preview | Tab-accept a risky suggestion | 3 lines: what happens / reversible + scope / safe alt | adapter Show-ShellMateConsequence, orchestration consequence_builder | untested |
+| J18 | Confirm gate | Enter on HIGH/CRITICAL after preview | "Press Enter again", 2nd Enter runs | adapter Enter handler | untested |
+| J19 | Bracket syntax | `cmd [?question]`, `[!directive]`, `[@env=prod]` | query answer / directive honoured; brackets stripped | server._handle_analyze_partial, agents/query.py | untested |
+| J20 | Daemon endpoints | IPC `/status`, `/instant-check`, `/analyze-partial`, `health`, `shutdown` | JSON responses | daemon/server.py | untested |
+| J21 | Offline/no-key behaviour | no API key | deterministic rules/catastrophic still work; clear warning | providers/router.py, lifecycle warnings | untested |
+| J22 | bash (ble.sh) adapter | Linux bash + ble.sh | same behaviour as pwsh | adapters/ble_adapter.sh | Linux-only, static tests only |
+| J23 | Legacy bash/zsh adapters | sourcing bash_adapter.sh / zsh_adapter.zsh | deprecation message | adapters/bash_adapter.sh, zsh_adapter.zsh | broken (B4) |
+
+Docs vs code:
+- `init` wizard (cli/commands/init.py, 412 lines) and `migrate` (cli/commands/migrate.py) have code but **no user entry point**. The parser dropped them per docs/ux-redesign.md T1, yet `enable` and the adapters still tell users to run them.
+- There are two overlapping setup paths: `sm install` (reachable; copies the adapter) and `init` (unreachable; sources the adapter from the package). The redesign should pick one.
+
+## Bugs found
+- **B1 (suspect, high):** `sm install` copies only `powershell_adapter.ps1` to `~/.shellmate/adapters/`. The adapter resolves `ipc\ps_client.py`, `rules\catastrophic_matcher.py` and `powershell_predictor.ps1` relative to its own folder, and none of them are there. Expected result: after `sm install`, catastrophic blocks, suggestions and annotations all silently no-op. Prove it with a real terminal test.
+- **B2 (confirmed by reading):** `sm enable` prints "Run: sm init ..." (enable.py:15-21), but `init` is not a valid subcommand, so the user hits "Unknown command".
+- **B3 (suspect):** the predictor starts `python ps_client.py --complete` on every keystroke from 3 characters on. Python startup takes about 100-300 ms, and PSReadLine drops predictor results that arrive after about 20 ms. Expected result: ghost text never appears. Prove it with a real terminal test.
+- **B4 (confirmed by reading):** `bash_adapter.sh` and `zsh_adapter.zsh` tell users to run `sm migrate-to-autocomplete`, which doesn't exist.
+- **B5 (suspect, perf):** the Enter handler starts Python for the instant check on every command, adding about 200 ms of lag to each Enter.
+- **B6 (suspect):** the install target for the PowerShell profile is hard-coded to `~/Documents/...`. That's wrong when Documents is redirected to OneDrive; it should use pwsh's `$PROFILE`.
+
+- **B7 (confirmed):** `tests/e2e/helpers/daemon_utils.py:182` (and `tests/e2e_package/helpers/package_utils.py:93`) import the deleted `shellmate.cli.commands.analyze` (removed in cleanup commit 6b16d54). That causes most of the 47 e2e failures. Fix: have the helper call `shellmate.ipc.client` / `ps_client` directly.
+
+## Decisions needing the user
+
+## Log
+- iter 1: baselines recorded; inventory J01-J23 and bugs B1-B7 written. Next: P2a.1 build tests/journey/term.py (reuse tests/windows_e2e/helpers/conpty_harness.py).
+- 2026-12-07 iter 1: created branch and PROGRESS.md; import smoke OK; started baseline run.
