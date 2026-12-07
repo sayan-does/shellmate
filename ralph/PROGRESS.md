@@ -32,13 +32,13 @@ Built from code (iter 1). Status values: untested, suspect (code reading points 
 
 | # | step | trigger | expected visible result | code | status |
 |---|---|---|---|---|---|
-| J01 | Help | `sm`, `sm -h`, `sm --help` | command list | cli/parser.py, ui/scenes/help.py | untested |
-| J02 | Version | `sm -v` | `ShellMate vX` | cli/main.py, cli/version.py | untested |
-| J03 | Unknown command | `sm foo` | error panel + hint, exit 2 | cli/parser.py | untested |
+| J01 | Help | `sm`, `sm -h`, `sm --help` | command list | cli/parser.py, ui/scenes/help.py | works |
+| J02 | Version | `sm -v` | `ShellMate vX` | cli/main.py, cli/version.py | works |
+| J03 | Unknown command | `sm foo` | error panel + hint, exit 2 | cli/parser.py | works |
 | J04 | Install hooks | `sm install` (`--dry-run`) | steps ✓, profile line written, adapter copied | cli/commands/install.py | suspect (B1) |
 | J05 | First-run key entry | after `sm install` prompt / `sm config` interactive | masked key prompt, validated, saved to .env | install._prompt_credential_setup, config._interactive_config | untested |
-| J06 | Set key non-interactive | `sm config set GROQ_API_KEY x` | saved, confirmation | config._config_set | untested |
-| J07 | Show config | `sm config --show` | masked keys, providers, settings | config._show_config | untested |
+| J06 | Set key non-interactive | `sm config set GROQ_API_KEY x` | saved, confirmation | config._config_set | works |
+| J07 | Show config | `sm config --show` | masked keys, providers, settings | config._show_config | works |
 | J08 | Enable | `sm enable` | live startup stages → ready, provider warnings | commands/enable.py, daemon/lifecycle.py, startup_ui.py, ui/scenes/enable.py | untested |
 | J09 | Status | `sm status` | daemon/agents/providers/credentials | commands/status.py, ui/scenes/status.py | untested |
 | J10 | Disable | `sm disable` | daemon stopped message | commands/disable.py | untested |
@@ -73,6 +73,7 @@ Docs vs code:
 ## Decisions needing the user
 
 ## Log
+- iter 3: tests/journey/conftest.py (isolated fake home + `sm` runner) and test_j01_cli_basics.py (8 tests): J01,J02,J03,J06,J07 = works. Redesign notes: `sm config --show` prints a banner box before the key list (noise); help currently fits 24 lines already (verify at 80 cols in real terminal).
 - iter 2: built tests/journey/term.py (Terminal.launch/type/press/wait_for_text/wait_for_idle/expect_text/style_of/screenshot/close with taskkill /T) + test_term_selftest.py; registered journey/live/visible markers; artifacts/ gitignored. Gotcha: pywinpty needs argv as a list (quoted exe string fails).
 - iter 1: baselines recorded; inventory J01-J23 and bugs B1-B7 written. Next: P2a.1 build tests/journey/term.py (reuse tests/windows_e2e/helpers/conpty_harness.py).
 - 2026-12-07 iter 1: created branch and PROGRESS.md; import smoke OK; started baseline run.
