@@ -39,9 +39,9 @@ Built from code (iter 1). Status values: untested, suspect (code reading points 
 | J05 | First-run key entry | after `sm install` prompt / `sm config` interactive | masked key prompt, validated, saved to .env | install._prompt_credential_setup, config._interactive_config | untested |
 | J06 | Set key non-interactive | `sm config set GROQ_API_KEY x` | saved, confirmation | config._config_set | works |
 | J07 | Show config | `sm config --show` | masked keys, providers, settings | config._show_config | works |
-| J08 | Enable | `sm enable` | live startup stages → ready, provider warnings | commands/enable.py, daemon/lifecycle.py, startup_ui.py, ui/scenes/enable.py | untested |
-| J09 | Status | `sm status` | daemon/agents/providers/credentials | commands/status.py, ui/scenes/status.py | untested |
-| J10 | Disable | `sm disable` | daemon stopped message | commands/disable.py | untested |
+| J08 | Enable | `sm enable` | live startup stages → ready, provider warnings | commands/enable.py, daemon/lifecycle.py, startup_ui.py, ui/scenes/enable.py | works |
+| J09 | Status | `sm status` | daemon/agents/providers/credentials | commands/status.py, ui/scenes/status.py | works |
+| J10 | Disable | `sm disable` | daemon stopped message | commands/disable.py | works |
 | J11 | Uninstall | `sm uninstall` (`--dry-run`) | hook removed from profile | commands/uninstall.py | untested |
 | J12 | Adapter loads in shell | open pwsh with profile line | no errors; Enter/Tab handlers; predictor registered on PS≥7.2 | adapters/powershell_adapter.ps1 | works |
 | J13 | Ghost-text suggestions | type `git pu` in pwsh | green inline ghost `git push` | powershell_predictor.ps1 → ipc/ps_client.py --complete | broken (B3) |
@@ -51,8 +51,8 @@ Built from code (iter 1). Status values: untested, suspect (code reading points 
 | J17 | Consequence preview | Tab-accept a risky suggestion | 3 lines: what happens / reversible + scope / safe alt | adapter Show-ShellMateConsequence, orchestration consequence_builder | untested |
 | J18 | Confirm gate | Enter on HIGH/CRITICAL after preview | "Press Enter again", 2nd Enter runs | adapter Enter handler | untested |
 | J19 | Bracket syntax | `cmd [?question]`, `[!directive]`, `[@env=prod]` | query answer / directive honoured; brackets stripped | server._handle_analyze_partial, agents/query.py | untested |
-| J20 | Daemon endpoints | IPC `/status`, `/instant-check`, `/analyze-partial`, `health`, `shutdown` | JSON responses | daemon/server.py | untested |
-| J21 | Offline/no-key behaviour | no API key | deterministic rules/catastrophic still work; clear warning | providers/router.py, lifecycle warnings | untested |
+| J20 | Daemon endpoints | IPC `/status`, `/instant-check`, `/analyze-partial`, `health`, `shutdown` | JSON responses | daemon/server.py | works |
+| J21 | Offline/no-key behaviour | no API key | deterministic rules/catastrophic still work; clear warning | providers/router.py, lifecycle warnings | works |
 | J22 | bash (ble.sh) adapter | Linux bash + ble.sh | same behaviour as pwsh | adapters/ble_adapter.sh | Linux-only, static tests only |
 | J23 | Legacy bash/zsh adapters | sourcing bash_adapter.sh / zsh_adapter.zsh | deprecation message | adapters/bash_adapter.sh, zsh_adapter.zsh | broken (B4) |
 
@@ -77,6 +77,8 @@ Docs vs code:
 - The ralph stop hook needs `jq` (now installed via winget). Restart Claude Code and re-run /ralph-loop so the hook can re-feed the prompt.
 
 ## Log
+- iter 5: tests/journey/test_j08_daemon_lifecycle.py (3 tests, real daemon in a real pwsh): enable -> Ready, status (5 agents, keys not_configured), raw IPC health + /instant-check hit/miss, disable, status Stopped, enable twice, disable when idle: all green; mutation-checked. conftest.daemon_guard: skips if port 9823 is already held (never touches a real daemon), always runs `sm disable`, kills leftovers matched by the fake USERPROFILE, fails if anything leaks. Found + killed one orphan daemon that MY earlier test had leaked (the removed `sm enable` hint test); `sm enable` always leaves a detached daemon, so every daemon test needs the guard.
+  Redesign notes from the real screens: `sm status` = 5 stacked boxes (>40 rows, won't fit 24); `sm enable` shows a big ASCII logo box plus 3 sections; `sm disable` prints 3 lines saying the same thing.
 - iter 4: test_j04_install.py (real pwsh: install writes a PowerShell profile line = works; B1 proven), test_j12_adapter_keys.py (adapter loads clean, catastrophic block works + red, safe commands pass; B3 proven). SAFETY: the fixture stubs `rm` because `rm -rf /` in pwsh deletes the drive root; checked D:\ intact after one unguarded run. Fixed my .gitignore/artifacts commit mistake. Next: J08-J11 (enable/status/disable/uninstall with a real daemon), J14 Tab path, J16-J19.
 - iter 3b: B2 + B4 now PROVEN by a failing test (`test_no_message_points_at_a_command_that_does_not_exist`: 8 stale hints in enable.py, init.py, migrate.py, bash_adapter.sh, zsh_adapter.zsh). The first version passed vacuously because a regex `\b` had become a literal backspace char. LESSON: when generating files from bash heredocs, double backslashes get halved. Use the Write/Edit tools for regexes, and for every new "guard" test confirm once that it can fail (mutation check) before trusting a green.
 - iter 3: tests/journey/conftest.py (isolated fake home + `sm` runner) and test_j01_cli_basics.py (8 tests): J01,J02,J03,J06,J07 = works. Redesign notes: `sm config --show` prints a banner box before the key list (noise); help currently fits 24 lines already (verify at 80 cols in real terminal).

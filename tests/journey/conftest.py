@@ -38,6 +38,53 @@ def user_env(home):
     return env
 
 
+DAEMON_PORT = 9823  # fixed in shellmate/config/defaults.py, no override exists
+
+
+def _port_listening(port=DAEMON_PORT) -> bool:
+    import socket
+
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _kill_daemons_of(home) -> list:
+    """Kill python processes that belong to THIS test's fake home (matched by env)."""
+    import psutil
+
+    killed = []
+    for p in psutil.process_iter(["pid", "name"]):
+        try:
+            if "python" not in (p.info["name"] or "").lower():
+                continue
+            if p.environ().get("USERPROFILE") == str(home):
+                p.kill()
+                killed.append(p.info["pid"])
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    return killed
+
+
+@pytest.fixture
+def daemon_guard(home, user_env):
+    """Safe real-daemon test: never touch a daemon we didn't start, never leak ours."""
+    import time
+
+    if _port_listening():
+        pytest.skip(f"port {DAEMON_PORT} already in use (a real ShellMate daemon?); not touching it")
+    yield
+    subprocess.run(
+        [sys.executable, "-m", "shellmate.cli.main", "disable"],
+        env=user_env, cwd=str(REPO), capture_output=True, timeout=60,
+    )
+    leaked = _kill_daemons_of(home)
+    time.sleep(0.5)
+    assert not _port_listening(), f"daemon leaked on port {DAEMON_PORT} after test"
+    # A leak that `sm disable` missed is itself a product bug worth knowing about.
+    assert not leaked, f"`sm disable` left daemon process(es) running: {leaked}"
+
+
 @pytest.fixture
 def sm(user_env):
     """Run `sm <args>` the way a user would; returns CompletedProcess."""
