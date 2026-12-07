@@ -166,7 +166,7 @@ def test_tab_accept_of_a_dangerous_suggestion_shows_the_stop_preview(user_env, h
     t = T.Terminal.launch(adapter=ADAPTER, env=env, cwd=str(REPO), name="j33-tab", settle=4.0, cols=110, rows=40)
     try:
         out = t.run(f"{SM_CMD} enable", timeout=90)
-        assert "Ready" in out or "ready" in out, out
+        assert "ready (" in out, out
         buf = tmp_path / "buf.txt"
         install_buffer_dump(t, buf)
         t.press("Ctrl+L")

@@ -59,20 +59,19 @@ def run(term, cmd, quiet=3.0, timeout=90):
 
 
 def test_full_daemon_journey(term):
-    # J08 enable: stages complete, ends Ready, says what is active
+    # J08 enable: says ready and what is on (details: test_j41)
     out = run(term, "enable")
     term.screenshot("enable")
-    assert "Ready" in out, out
-    assert "Autocomplete" in out and "Consequence preview" in out, out
+    assert "ready (" in out, out
+    assert "Safety rules" in out and "Tab accepts" in out, out
     assert "Traceback" not in out and "Error" not in out, out
-    assert _port_listening(), "enable printed Ready but nothing is listening"
+    assert _port_listening(), "enable said ready but nothing is listening"
 
     # J09 status while running
     out = run(term, "status")
     term.screenshot("status-running")
-    assert "Running" in out or "running" in out, out
-    for agent in ("watcher", "librarian", "environment", "command_chain", "query"):
-        assert agent in out, f"agent {agent} missing from status:\n{out}"
+    assert "ShellMate is running" in out, out
+    assert "Problem" not in out, f"an agent is unhealthy:\n{out}"   # only trouble is reported
 
     # J20 endpoints, the same calls the adapters make
     assert ipc("health").get("healthy") is True
@@ -83,7 +82,7 @@ def test_full_daemon_journey(term):
 
     # J21 no API key: deterministic path still answers, status says keys are missing
     out = run(term, "status")
-    assert "not_configured" in out or "not configured" in out.lower(), out
+    assert "AI advice" in out and "no API key" in out, out
 
     # J10 disable
     out = run(term, "disable")
@@ -94,7 +93,7 @@ def test_full_daemon_journey(term):
 
     # status after disable says Stopped
     out = run(term, "status")
-    assert "Stopped" in out or "stopped" in out, out
+    assert "ShellMate is not running" in out, out
 
 
 def test_enable_twice_is_idempotent(term):
@@ -104,7 +103,7 @@ def test_enable_twice_is_idempotent(term):
     term.screenshot("enable-twice")
     assert "Traceback" not in out, out
     assert _port_listening()
-    assert "already" in out.lower() or "Ready" in out, out
+    assert "already running" in out.lower(), out
 
 
 def test_disable_when_not_running_is_friendly(term):

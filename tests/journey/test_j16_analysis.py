@@ -11,7 +11,7 @@ pytestmark = pytest.mark.journey
 @pytest.fixture
 def daemon(sm, daemon_guard):
     r = sm("enable", timeout=90)
-    assert "Ready" in r.stdout, r.stdout[-400:]
+    assert "ready (" in r.stdout, r.stdout[-400:]
     yield
 
 

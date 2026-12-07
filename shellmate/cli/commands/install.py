@@ -299,3 +299,21 @@ def install(dry_run):
         console.print("[dim]Dry run complete -- no changes made.[/dim]")
     else:
         console.print("[red]Install incomplete -- check output above.[/red]")
+
+
+_HOOK_MARKERS = ("powershell_adapter.ps1", "ble_adapter.sh", "# ShellMate hook", "ShellMate Autocomplete")
+
+
+def hook_status():
+    """(installed: bool, shell_label: str) for the shell the user is in right now."""
+    shell = detect_environment()["shell"]
+    label = {"powershell": "PowerShell", "bash": "bash", "zsh": "zsh"}.get(shell, shell)
+    for rc in _get_rc_file(shell):
+        try:
+            with open(rc, "r", encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        if any(m in text for m in _HOOK_MARKERS):
+            return True, label
+    return False, label
