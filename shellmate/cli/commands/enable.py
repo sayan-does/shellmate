@@ -13,12 +13,12 @@ def enable():
     # Unix autocomplete surface needs ble.sh; Windows uses PowerShell adapter.
     if os.name != "nt" and not _check_blesh_installed():
         click.echo("[!] ble.sh not found. Autocomplete mode requires ble.sh.")
-        click.echo("   Run: sm init")
+        click.echo("   Install it from https://github.com/akinomyoga/ble.sh, then run: sm install")
         return
 
     if os.name == "nt" and not _powershell_adapter_present():
         click.echo("[!] PowerShell adapter not found.")
-        click.echo("   Run: sm init --skip-keys --install-hooks")
+        click.echo("   Run: sm install")
         return
 
     # Spawn without waiting — Live scene polls stages as the daemon boots.

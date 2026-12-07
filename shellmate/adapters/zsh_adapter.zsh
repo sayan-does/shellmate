@@ -5,4 +5,4 @@
 
 echo "⚠️  ShellMate: zsh interception mode is deprecated."
 echo "   For autocomplete mode, use bash with ble.sh"
-echo "   Run: sm migrate-to-autocomplete"
+echo "   Run: sm install"

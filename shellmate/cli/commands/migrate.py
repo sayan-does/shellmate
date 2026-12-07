@@ -37,7 +37,7 @@ def migrate():
         if _profile_integration_ok():
             _echo("[OK] Autocomplete mode already configured!")
             return
-        _echo("[!] Autocomplete mode not configured. Run: sm init")
+        _echo("[!] Autocomplete mode not configured. Run: sm install")
         return
 
     if has_old_bash:
