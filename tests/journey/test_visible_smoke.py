@@ -12,15 +12,20 @@ pytestmark = [
 ]
 
 
-def test_visible_window_takes_real_keys_and_renders():
-    t = V.VisibleTerminal.launch()
-    try:
-        t.type("Write-Output 'visible-ok-' + (6*7)")
-        t.press("ENTER")
-        import time
+def test_visible_window_takes_real_keys_and_renders(tmp_path):
+    import time
 
-        time.sleep(1.5)
-        png = t.screenshot("smoke")
-        assert png.exists() and png.stat().st_size > 5000, "screenshot looks empty"
-    finally:
-        t.close()
+    marker = tmp_path / "typed.ok"
+    t = V.VisibleTerminal.attach("ShellMate-E2E")
+    t.type(f"Set-Content -Path '{marker}' -Value (6*7)")
+    t.press("ENTER")
+    # PROOF the keys arrived: the shell itself must have run what we typed.
+    deadline = time.time() + 10
+    while time.time() < deadline and not marker.exists():
+        time.sleep(0.3)
+    t.screenshot("smoke")
+    assert marker.exists(), (
+        "keystrokes did not reach the terminal. If the window title starts with "
+        "'Administrator:', Windows blocks input from a non-elevated process (UIPI)."
+    )
+    assert marker.read_text().strip() == "42"

@@ -82,6 +82,35 @@ class VisibleTerminal:
             time.sleep(0.5)
         raise VisibleError(f"Windows Terminal window {title!r} did not appear in {timeout}s")
 
+    @classmethod
+    def attach(cls, title: str = "ShellMate-E2E", timeout: float = 15.0) -> "VisibleTerminal":
+        """Attach to a tab the USER opened (`wt -w 0 new-tab --title ShellMate-E2E pwsh`).
+
+        That tab lives in the user's existing window next to their other tabs, so
+        every keystroke batch is guarded: the window title must equal our tab's
+        title (a Windows Terminal window shows its ACTIVE tab's title)."""
+        from pywinauto import Desktop
+
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            for w in Desktop(backend="win32").windows():
+                try:
+                    if w.class_name() == "CASCADIA_HOSTING_WINDOW_CLASS" and title in (w.window_text() or ""):
+                        return cls(title, w.handle)
+                except Exception:
+                    continue
+            time.sleep(0.5)
+        raise VisibleError(
+            f"no Windows Terminal window with active tab titled {title!r}; open it with: "
+            f"wt -w 0 new-tab --title {title} pwsh   (and keep that tab selected)"
+        )
+
+    def _active_tab_is_ours(self) -> bool:
+        try:
+            return self.title in (self.win.window_text() or "")
+        except Exception:
+            return False
+
     # ------------------------------------------------------------------- focus
     def _foreground(self) -> int:
         import ctypes
@@ -96,6 +125,11 @@ class VisibleTerminal:
         time.sleep(0.3)
         if self._foreground() != self.hwnd:
             raise VisibleError("test window is not in the foreground; refusing to send keys")
+        if not self._active_tab_is_ours():
+            raise VisibleError(
+                f"active tab is not {self.title!r} (window title: {self.win.window_text()!r}); "
+                "refusing to send keys into another tab"
+            )
 
     # ------------------------------------------------------------------- input
     def type(self, text: str, pause: float = 0.03):
