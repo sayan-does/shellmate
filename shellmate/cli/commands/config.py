@@ -141,6 +141,10 @@ def _show_config():
         else:
             console.print(f"  [cyan]{label}:[/cyan] [dim]not set[/dim]")
     console.print()
+    from shellmate.config.settings import describe_tab_autocomplete
+
+    console.print(f"[bold]Tab autocomplete:[/bold] {describe_tab_autocomplete()}   [dim](change: sm config set tab on|off)[/dim]")
+    console.print()
     console.print("[dim]Run 'sm config' for guided setup (select provider, then paste key).[/dim]")
 
 
@@ -296,6 +300,22 @@ def _mask_key_for_prompt(key: str) -> str:
 
 def _config_set(key: str, value: str):
     key = key.upper()
+    from shellmate.config.settings import (
+        TAB_ALIASES, parse_on_off, set_tab_autocomplete, describe_tab_autocomplete,
+    )
+
+    if key in TAB_ALIASES:
+        enabled = parse_on_off(value)
+        if enabled is None:
+            console.print(f"[red]'{value}' is not on or off.[/red]  Usage: sm config set tab on|off")
+            sys.exit(2)
+        set_tab_autocomplete(enabled)
+        if enabled:
+            console.print("[green]Tab autocomplete: on[/green]  Press Tab to accept a ShellMate suggestion.")
+        else:
+            console.print("[green]Tab autocomplete: off[/green]  Tab keeps your shell's own completion.")
+        return
+
     if key in CREDENTIAL_KEYS:
         env = load_env()
         env[key] = value

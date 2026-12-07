@@ -3,7 +3,7 @@ from shellmate.ui.scenes.status import render_status
 from shellmate.daemon.lifecycle import check_daemon_status
 from shellmate.providers.router import get_provider_status
 from shellmate.config.credentials import get_credential_status
-from shellmate.config.defaults import get_default_config
+from shellmate.config.manager import get_config
 from shellmate.ui.runtime.console_factory import ConsoleFactory
 
 
@@ -11,7 +11,7 @@ def status():
     daemon_status = check_daemon_status()
     provider_status = get_provider_status()
     credential_status = get_credential_status()
-    config = get_default_config()
+    config = get_config()  # defaults merged with the user's config.yaml
 
     agent_status = None
     if daemon_status.get("status") == "running":

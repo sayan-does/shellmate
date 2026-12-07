@@ -59,6 +59,9 @@ def build_status_renderable(
         if last_check:
             info_lines.append(Text(f"  Health: {last_check:.0f}s ago", style=tokens.MUTED))
 
+    tab_on = bool(((config or {}).get("ui") or {}).get("tab_autocomplete", False))
+    info_lines.append(Text(f"  Tab autocomplete: {'on' if tab_on else 'off'}", style=tokens.MUTED))
+
     panels: list[Panel] = [
         Panel(
             Group(*info_lines),
