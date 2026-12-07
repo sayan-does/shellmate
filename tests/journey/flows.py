@@ -11,7 +11,7 @@ def interactive_install(t, keys: str = "n", tab: str = "n"):
     (`keys`) and the Tab-autocomplete question (`tab`). Asserts both prompts appear."""
     t.paste(f"& {SM} install")
     t.press("Enter")
-    assert t.wait_for_text("configure API keys now", timeout=40), t.screen_text()
+    assert t.wait_for_text("Add an API key now?", timeout=40), t.screen_text()
     t.type(keys)
     t.press("Enter")
     assert t.wait_for_text("accept ShellMate suggestions", timeout=20), t.screen_text()

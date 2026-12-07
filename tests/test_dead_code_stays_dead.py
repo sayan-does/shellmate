@@ -15,6 +15,7 @@ import pytest
 ORPHANED = [
     "shellmate.cli.commands.init",
     "shellmate.cli.commands.migrate",
+    "shellmate.cli.commands.configure",
     "shellmate.ui.scenes.enable",
     "shellmate.ui.scenes.stages",
     "shellmate.ui.scenes.status",

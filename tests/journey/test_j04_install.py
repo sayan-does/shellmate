@@ -50,7 +50,7 @@ def installed(user_env, home):
 def test_j04_install_writes_profile_line_for_powershell(installed):
     t, home = installed
     out = t.screen_text()
-    assert "Shell hooks installed" in out, out
+    assert "Hook added to" in out and "Done." in out, out
     assert "bashrc" not in out, "PowerShell user was given bash instructions:\n" + out
     assert "powershell_adapter.ps1" in _profile(home).read_text(encoding="utf-8", errors="replace")
 
