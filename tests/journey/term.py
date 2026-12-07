@@ -120,8 +120,12 @@ class Terminal:
             raise TerminalError("pwsh not found on PATH")
 
         full_env = dict(os.environ)
-        if env:
-            full_env.update(env)
+        for k, v in (env or {}).items():
+            if v is None:
+                full_env.pop(k, None)  # None = unset (e.g. SHELL leaking from Git Bash)
+            else:
+                full_env[k] = v
+        full_env.pop("SHELL", None)  # a PowerShell user has no $SHELL
         # -NoProfile: the test, not the user's profile, decides what loads.
         proc = PtyProcess.spawn(
             [exe, "-NoProfile", "-NoLogo", "-NoExit"],

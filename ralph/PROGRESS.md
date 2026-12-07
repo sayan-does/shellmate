@@ -35,7 +35,7 @@ Built from code (iter 1). Status values: untested, suspect (code reading points 
 | J01 | Help | `sm`, `sm -h`, `sm --help` | command list | cli/parser.py, ui/scenes/help.py | works |
 | J02 | Version | `sm -v` | `ShellMate vX` | cli/main.py, cli/version.py | works |
 | J03 | Unknown command | `sm foo` | error panel + hint, exit 2 | cli/parser.py | works |
-| J04 | Install hooks | `sm install` (`--dry-run`) | steps ✓, profile line written, adapter copied | cli/commands/install.py | suspect (B1) |
+| J04 | Install hooks | `sm install` (`--dry-run`) | steps ✓, profile line written, adapter copied | cli/commands/install.py | works |
 | J05 | First-run key entry | after `sm install` prompt / `sm config` interactive | masked key prompt, validated, saved to .env | install._prompt_credential_setup, config._interactive_config | untested |
 | J06 | Set key non-interactive | `sm config set GROQ_API_KEY x` | saved, confirmation | config._config_set | works |
 | J07 | Show config | `sm config --show` | masked keys, providers, settings | config._show_config | works |
@@ -43,10 +43,10 @@ Built from code (iter 1). Status values: untested, suspect (code reading points 
 | J09 | Status | `sm status` | daemon/agents/providers/credentials | commands/status.py, ui/scenes/status.py | untested |
 | J10 | Disable | `sm disable` | daemon stopped message | commands/disable.py | untested |
 | J11 | Uninstall | `sm uninstall` (`--dry-run`) | hook removed from profile | commands/uninstall.py | untested |
-| J12 | Adapter loads in shell | open pwsh with profile line | no errors; Enter/Tab handlers; predictor registered on PS≥7.2 | adapters/powershell_adapter.ps1 | suspect (B1) |
-| J13 | Ghost-text suggestions | type `git pu` in pwsh | green inline ghost `git push` | powershell_predictor.ps1 → ipc/ps_client.py --complete | suspect (B3) |
+| J12 | Adapter loads in shell | open pwsh with profile line | no errors; Enter/Tab handlers; predictor registered on PS≥7.2 | adapters/powershell_adapter.ps1 | works |
+| J13 | Ghost-text suggestions | type `git pu` in pwsh | green inline ghost `git push` | powershell_predictor.ps1 → ipc/ps_client.py --complete | broken (B3) |
 | J14 | Tab suggestion (fallback path) | Tab when predictor unavailable | 1st Tab ghost, 2nd Tab accept + consequence | powershell_adapter.ps1:310-386 | untested |
-| J15 | Catastrophic block | type `rm -rf /` + Enter | red `[!] BLOCKING`; Enter suppressed; 2nd Enter runs | adapter Enter handler → rules/catastrophic_matcher.py | suspect (B1) |
+| J15 | Catastrophic block | type `rm -rf /` + Enter | red `[!] BLOCKING`; Enter suppressed; 2nd Enter runs | adapter Enter handler → rules/catastrophic_matcher.py | works |
 | J16 | Post-run annotation | Enter on a risky command | annotation line after a 300ms debounce | adapter Start-ShellMateDebounce → /analyze-partial | untested |
 | J17 | Consequence preview | Tab-accept a risky suggestion | 3 lines: what happens / reversible + scope / safe alt | adapter Show-ShellMateConsequence, orchestration consequence_builder | untested |
 | J18 | Confirm gate | Enter on HIGH/CRITICAL after preview | "Press Enter again", 2nd Enter runs | adapter Enter handler | untested |
@@ -61,9 +61,11 @@ Docs vs code:
 - There are two overlapping setup paths: `sm install` (reachable; copies the adapter) and `init` (unreachable; sources the adapter from the package). The redesign should pick one.
 
 ## Bugs found
-- **B1 (suspect, high):** `sm install` copies only `powershell_adapter.ps1` to `~/.shellmate/adapters/`. The adapter resolves `ipc\ps_client.py`, `rules\catastrophic_matcher.py` and `powershell_predictor.ps1` relative to its own folder, and none of them are there. Expected result: after `sm install`, catastrophic blocks, suggestions and annotations all silently no-op. Prove it with a real terminal test.
+- **B1 (PROVEN, high; test_b1_installed_adapter_is_self_sufficient fails):** `sm install` copies only `powershell_adapter.ps1` to `~/.shellmate/adapters/`. The adapter resolves `ipc\ps_client.py`, `rules\catastrophic_matcher.py` and `powershell_predictor.ps1` relative to its own folder, and none of them are there. Expected result: after `sm install`, catastrophic blocks, suggestions and annotations all silently no-op. Prove it with a real terminal test.
 - **B2 (confirmed by reading):** `sm enable` prints "Run: sm init ..." (enable.py:15-21), but `init` is not a valid subcommand, so the user hits "Unknown command".
-- **B3 (suspect):** the predictor starts `python ps_client.py --complete` on every keystroke from 3 characters on. Python startup takes about 100-300 ms, and PSReadLine drops predictor results that arrive after about 20 ms. Expected result: ghost text never appears. Prove it with a real terminal test.
+- **B3 (PROVEN; test_j13 fails):** `ps_client.py --complete` returns the right answer but takes ~700 ms (a fresh Python per call); PSReadLine only waits tens of ms, so `git pu` shows no ghost text. Fix idea: answer from a persistent source (native PowerShell table for the static git/docker/npm/kubectl completions, plus a cached daemon lookup), never spawn Python in the predictor.
+- **B8 (new, confirmed):** the block message renders `[!] BLOCKING - ??  DANGER: ...` on Windows. The emoji in rules/catastrophic.yaml (`⚠️`) comes out as `??` through the adapter. Use ASCII-safe text in the redesign.
+- **B9 (new):** `sm install` run non-interactively still prompts for API keys and ends in `Aborted` (SM_NONINTERACTIVE is ignored by install._prompt_credential_setup). the predictor starts `python ps_client.py --complete` on every keystroke from 3 characters on. Python startup takes about 100-300 ms, and PSReadLine drops predictor results that arrive after about 20 ms. Expected result: ghost text never appears. Prove it with a real terminal test.
 - **B4 (confirmed by reading):** `bash_adapter.sh` and `zsh_adapter.zsh` tell users to run `sm migrate-to-autocomplete`, which doesn't exist.
 - **B5 (suspect, perf):** the Enter handler starts Python for the instant check on every command, adding about 200 ms of lag to each Enter.
 - **B6 (suspect):** the install target for the PowerShell profile is hard-coded to `~/Documents/...`. That's wrong when Documents is redirected to OneDrive; it should use pwsh's `$PROFILE`.
@@ -71,8 +73,11 @@ Docs vs code:
 - **B7 (confirmed):** `tests/e2e/helpers/daemon_utils.py:182` (and `tests/e2e_package/helpers/package_utils.py:93`) import the deleted `shellmate.cli.commands.analyze` (removed in cleanup commit 6b16d54). That causes most of the 47 e2e failures. Fix: have the helper call `shellmate.ipc.client` / `ps_client` directly.
 
 ## Decisions needing the user
+- `.gitignore` ends with `/tests/` (original). Tracked test files exist only because they were force-added. I committed `tests/journey/*.py` the same way (`git add -f`, sources only, never `artifacts/`). I accidentally broke the `/tests/` line once (fixed, restored byte-for-byte from 86405a4). Confirm you want the journey tests tracked.
+- The ralph stop hook needs `jq` (now installed via winget). Restart Claude Code and re-run /ralph-loop so the hook can re-feed the prompt.
 
 ## Log
+- iter 4: test_j04_install.py (real pwsh: install writes a PowerShell profile line = works; B1 proven), test_j12_adapter_keys.py (adapter loads clean, catastrophic block works + red, safe commands pass; B3 proven). SAFETY: the fixture stubs `rm` because `rm -rf /` in pwsh deletes the drive root; checked D:\ intact after one unguarded run. Fixed my .gitignore/artifacts commit mistake. Next: J08-J11 (enable/status/disable/uninstall with a real daemon), J14 Tab path, J16-J19.
 - iter 3b: B2 + B4 now PROVEN by a failing test (`test_no_message_points_at_a_command_that_does_not_exist`: 8 stale hints in enable.py, init.py, migrate.py, bash_adapter.sh, zsh_adapter.zsh). The first version passed vacuously because a regex `\b` had become a literal backspace char. LESSON: when generating files from bash heredocs, double backslashes get halved. Use the Write/Edit tools for regexes, and for every new "guard" test confirm once that it can fail (mutation check) before trusting a green.
 - iter 3: tests/journey/conftest.py (isolated fake home + `sm` runner) and test_j01_cli_basics.py (8 tests): J01,J02,J03,J06,J07 = works. Redesign notes: `sm config --show` prints a banner box before the key list (noise); help currently fits 24 lines already (verify at 80 cols in real terminal).
 - iter 2: built tests/journey/term.py (Terminal.launch/type/press/wait_for_text/wait_for_idle/expect_text/style_of/screenshot/close with taskkill /T) + test_term_selftest.py; registered journey/live/visible markers; artifacts/ gitignored. Gotcha: pywinpty needs argv as a list (quoted exe string fails).
