@@ -159,7 +159,7 @@ def _offer_api_key():
     if not _is_interactive():
         click.echo("AI advice is off until you add a key: sm config key")
         return
-    if click.confirm("Add an API key now?", default=True):
+    if click.confirm("Add an API key now?", default=False):
         _guided_key_entry()
     else:
         click.echo("No problem. Add one any time: sm config key")
