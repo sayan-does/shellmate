@@ -298,7 +298,51 @@ function ble/widget/shellmate-before-exec {
 
 # Enter. A PREEXEC hook cannot stop a command in ble.sh, so Enter itself is bound to this widget:
 # it runs the gates above and only then lets ble.sh accept the line.
+# B27: `[?question]`, `[!directive]`, `[@key=value]` typed AFTER a command. Only a run of them at the
+# very end of the line counts (a glob in the middle, `ls [!a]*`, is never touched). Sets
+# _SM_CLEANED (the command without them) and _SM_QUERIES; returns 0 when there was any.
+function _shellmate_bracket_split {
+  local re='^(.*[^[:space:]])[[:space:]]+\[([?!@])([^]]*)\][[:space:]]*$'
+  local kind body found=1
+  _SM_CLEANED=$1
+  _SM_QUERIES=()
+  while [[ "$_SM_CLEANED" =~ $re ]]; do
+    _SM_CLEANED=${BASH_REMATCH[1]}
+    kind=${BASH_REMATCH[2]}
+    body=${BASH_REMATCH[3]}
+    if [[ "$kind" == "?" && -n "${body//[[:space:]]/}" ]]; then
+      _SM_QUERIES=("$body" "${_SM_QUERIES[@]}")
+    fi
+    found=0
+  done
+  return $found
+}
+
+# Answer the questions through the daemon (laid out in Python, like every preview) and print the answer.
+function _shellmate_ask {
+  local cmd="$1"; shift
+  local sm_path; sm_path=$(_shellmate_resolve_root)
+  local args=() q raw text
+  for q in "$@"; do args+=(--ask "$q"); done
+  raw=$(python3 "$sm_path/ipc/ps_client.py" "$cmd" --width "${COLUMNS:-80}" "${args[@]}" 2>/dev/null)
+  text=$(_shellmate_print_preview "$raw")
+  if [[ -z "$text" ]]; then
+    text=$(printf '[93m%s[0m
+[90m%s[0m'       "ShellMate is not running, so it cannot answer." "Try: sm enable")
+  fi
+  _shellmate_ble_print "$text"
+}
+
 function ble/widget/shellmate-accept-line {
+  local line; line=$(_shellmate_current_line)
+  if _shellmate_bracket_split "$line"; then
+    # the command goes back into the buffer without the brackets
+    ble/widget/.replace-range 0 "${#line}" "$_SM_CLEANED"
+    if (( ${#_SM_QUERIES[@]} > 0 )); then
+      _shellmate_ask "$_SM_CLEANED" "${_SM_QUERIES[@]}"   # a question is answered, NOT run
+      return 0
+    fi
+  fi
   if ble/widget/shellmate-before-exec; then
     ble/widget/accept-line
   fi

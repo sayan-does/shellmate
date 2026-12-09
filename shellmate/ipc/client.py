@@ -108,6 +108,34 @@ class ShellMateClient:
             return {"status": "error", "error": str(e) or type(e).__name__}
 
 
+    async def send_ask(self, command, queries, timeout=30.0, width=None):
+        """Ask the daemon to answer `[?question]`s about a command (B27); the answer comes back laid out."""
+        cfg = self.config["daemon"]
+        host, port = cfg["host"], cfg["port"]
+        try:
+            reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=2.0)
+            payload = {
+                "command": "/ask",
+                "request_id": str(uuid.uuid4()),
+                "ask_command": command,
+                "queries": list(queries),
+            }
+            if width:
+                payload["width"] = int(width)
+            writer.write(json.dumps(payload).encode("utf-8"))
+            await writer.drain()
+            data = await asyncio.wait_for(reader.read(1024 * 1024), timeout=timeout)
+            writer.close()
+            await writer.wait_closed()
+            return json.loads(data.decode("utf-8"))
+        except ConnectionRefusedError:
+            return {"status": "error", "error": "ShellMate is not running. Run 'sm enable' first."}
+        except asyncio.TimeoutError:
+            return {"status": "error", "error": "ShellMate did not answer in time (the AI is slow right now)"}
+        except Exception as e:
+            return {"status": "error", "error": str(e) or type(e).__name__}
+
+
 def analyze_command(command, user_queries=None, overrides=None, directives=None):
     client = ShellMateClient()
     try:

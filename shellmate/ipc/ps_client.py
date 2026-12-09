@@ -138,6 +138,22 @@ class PSReadLineSyncClient:
         finally:
             loop.close()
 
+    def ask_sync(self, command: str, queries, width: int = 0, timeout: float = 35.0) -> dict:
+        """Blocking call to the daemon's /ask: answers to `[?question]`s (B27)."""
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            client = ShellMateClient()
+            return loop.run_until_complete(
+                asyncio.wait_for(client.send_ask(command, list(queries), width=width or None), timeout=timeout)
+            )
+        except asyncio.TimeoutError:
+            return {"status": "error", "error": "ShellMate did not answer in time (the AI is slow right now)"}
+        except Exception as e:
+            return {"status": "error", "error": str(e) or type(e).__name__}
+        finally:
+            loop.close()
+
     def instant_check_sync(self, command: str) -> dict:
         """Local catastrophic match (no daemon required)."""
         from shellmate.rules.catastrophic_matcher import match_catastrophic
@@ -185,10 +201,14 @@ if __name__ == "__main__":
     parser.add_argument("--complete", action="store_true", help="Return completions instead of analysis")
     parser.add_argument("--instant", action="store_true", help="Local catastrophic check only")
     parser.add_argument("--width", type=int, default=0, help="Terminal columns, for preview layout")
+    parser.add_argument("--ask", action="append", default=[], metavar="QUESTION",
+                        help="Answer a [?question] about the command (repeatable)")
     args = parser.parse_args()
 
     client = PSReadLineSyncClient()
-    if args.instant:
+    if args.ask:
+        result = client.ask_sync(args.command, args.ask, width=args.width)
+    elif args.instant:
         result = client.instant_check_sync(args.command)
     elif args.complete:
         result = client.complete_sync(args.command)
