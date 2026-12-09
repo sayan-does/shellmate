@@ -118,8 +118,8 @@ function Clear-ShellMateConsequence { Clear-ShellMatePreview }
 # Ask the running daemon about a command over its local socket: milliseconds, no PowerShell job
 # and no Python process. Returns the daemon's JSON as an object, or $null when it is not
 # running / does not answer in time (the caller then simply shows nothing).
-function Invoke-ShellMateDaemonPartial {
-    param([string]$Partial, [int]$Width = 80, [int]$TimeoutMs = 1500)
+function Invoke-ShellMateDaemonRequest {
+    param([hashtable]$Payload, [int]$TimeoutMs = 1500)
     $port = if ($env:SM_DAEMON_PORT) { [int]$env:SM_DAEMON_PORT } else { 9823 }
     $client = $null
     try {
@@ -128,8 +128,7 @@ function Invoke-ShellMateDaemonPartial {
         $stream = $client.GetStream()
         $stream.ReadTimeout = $TimeoutMs
         $stream.WriteTimeout = 500
-        $req = @{ command = "/analyze-partial"; request_id = [guid]::NewGuid().ToString(); partial = $Partial; width = $Width } |
-            ConvertTo-Json -Compress
+        $req = ($Payload + @{ request_id = [guid]::NewGuid().ToString() }) | ConvertTo-Json -Compress -Depth 4
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($req)
         $stream.Write($bytes, 0, $bytes.Length)
         $stream.Flush()
@@ -145,6 +144,41 @@ function Invoke-ShellMateDaemonPartial {
     } finally {
         if ($client) { $client.Dispose() }
     }
+}
+
+function Invoke-ShellMateDaemonPartial {
+    param([string]$Partial, [int]$Width = 80, [int]$TimeoutMs = 1500)
+    return Invoke-ShellMateDaemonRequest -Payload @{ command = "/analyze-partial"; partial = $Partial; width = $Width } -TimeoutMs $TimeoutMs
+}
+
+# B27: `[?question]`, `[!directive]` and `[@key=value]` typed AFTER a command. Only a run of them at
+# the very end of the line counts, so a glob in the middle (`ls [!a]*`) is never touched.
+# Returns $null, or @{ Cleaned = <command without them>; Queries = @(<questions>) }.
+function Get-ShellMateBracketSyntax {
+    param([string]$Command)
+    $m = [regex]::Match($Command, '(?:\s+\[[?!@][^\]\r\n]*\])+\s*$')
+    if (-not $m.Success) { return $null }
+    $cleaned = $Command.Substring(0, $m.Index).TrimEnd()
+    if ([string]::IsNullOrWhiteSpace($cleaned)) { return $null }
+    $queries = @()
+    foreach ($t in [regex]::Matches($m.Value, '\[\?([^\]\r\n]*)\]')) {
+        $q = $t.Groups[1].Value.Trim()
+        if ($q) { $queries += $q }
+    }
+    return @{ Cleaned = $cleaned; Queries = $queries }
+}
+
+function Invoke-ShellMateAsk {
+    param([string]$Command, [string[]]$Queries)
+    Show-ShellMatePreview @(@{ text = "Asking ShellMate..."; role = "dim" })
+    $r = Invoke-ShellMateDaemonRequest -Payload @{ command = "/ask"; ask_command = $Command; queries = @($Queries); width = (Get-ShellMateWidth) } -TimeoutMs 30000
+    Clear-ShellMatePreview
+    $lines = @(@($r.preview_lines) | Where-Object { $_ -and $_.text })   # @($null.x) is a 1-element array
+    if ($lines.Count -eq 0) {
+        $lines = @(@{ text = "ShellMate is not running, so it cannot answer."; role = "warning" },
+                   @{ text = "Try: sm enable"; role = "dim" })
+    }
+    Show-ShellMatePreview $lines
 }
 
 function Invoke-ShellMateInstantCheck {
@@ -222,6 +256,19 @@ try {
         if ([string]::IsNullOrWhiteSpace($command)) {
             [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
             return
+        }
+
+        # B27: bracket syntax after the command. A question is answered and NOT run (the command goes
+        # back into the buffer without the brackets); directives/overrides are stripped and the
+        # command carries on through the normal checks.
+        $bracket = Get-ShellMateBracketSyntax -Command $command
+        if ($bracket) {
+            [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $command.Length, $bracket.Cleaned)
+            $command = $bracket.Cleaned
+            if (@($bracket.Queries).Count -gt 0) {
+                Invoke-ShellMateAsk -Command $command -Queries @($bracket.Queries)
+                return
+            }
         }
 
         # Tier 1: Instant catastrophic check

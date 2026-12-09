@@ -112,6 +112,8 @@ class ShellMateDaemon:
                 result = await self._handle_analyze_partial(message)
             elif command == "/instant-check":
                 result = self._handle_instant_check(message)
+            elif command == "/ask":
+                result = await self._handle_ask(message)
             elif command == "shutdown":
                 result = {"status": "ok", "message": "Shutting down"}
                 asyncio.create_task(self._shutdown())
@@ -152,6 +154,43 @@ class ShellMateDaemon:
         finally:
             writer.close()
             await writer.wait_closed()
+
+    async def _handle_ask(self, message):
+        """A `[?question]` typed after a command (B27): answer it, laid out for the shell.
+
+        The shell sends the CLEANED command in `ask_command` plus `queries`; the answer comes from
+        the full analysis graph (query agent, needs an API key). Never raises: whatever goes wrong
+        becomes one short block saying what to do."""
+        from shellmate.ui.annotations import format_answer_lines, format_no_answer_lines
+
+        cmd = (message.get("ask_command") or "").strip()
+        queries = [q for q in (message.get("queries") or []) if str(q).strip()]
+        width = int(message.get("width") or 80)
+        if not queries:
+            return {"answered": False, "preview_lines": []}
+        try:
+            from shellmate.orchestration.analysis_graph import get_analysis_graph
+
+            graph = get_analysis_graph()
+            result = await asyncio.wait_for(
+                graph.analyze_command(cmd, user_queries=queries, overrides={}), timeout=25
+            )
+            responses = (result or {}).get("query_responses") or {}
+        except asyncio.TimeoutError:
+            return {"answered": False, "preview_lines": format_no_answer_lines(
+                "No answer yet: the AI took too long.", "ask again in a moment", width=width)}
+        except Exception as e:  # noqa: BLE001 - the shell must get a calm line, not a traceback
+            logger.warning(f"/ask failed: {e}")
+            return {"answered": False, "preview_lines": format_no_answer_lines(
+                "No answer: something went wrong. Try again in a moment.", "sm status", width=width)}
+
+        lines = []
+        for q in queries:
+            lines += format_answer_lines(q, responses.get(q, ""), width=width)
+        if not lines:
+            return {"answered": False, "preview_lines": format_no_answer_lines(
+                "No answer: questions need an API key (AI advice is off).", "sm config key", width=width)}
+        return {"answered": True, "preview_lines": lines}
 
     def _handle_instant_check(self, message):
         """Instant catastrophic matcher — no API, target <5ms."""
