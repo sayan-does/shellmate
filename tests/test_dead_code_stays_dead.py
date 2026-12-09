@@ -1,10 +1,12 @@
-"""Phase 5.2 step 6 (deletion PENDING the user's approval, see ralph/PROGRESS.md).
+"""Phase 5.2 step 6: the user approved deleting the orphaned modules; they must stay gone.
+
+(History:
 
 These modules have no live caller: nothing the CLI, the daemon or the adapters run imports
 them (an import-graph walk, ignoring package __init__ re-exports and tests). They are kept
 only because deleting code needs the user's say-so. This test pins that they stay orphaned,
 so nobody quietly wires old code back into a live path. When deletion is approved, change
-ORPHANED to REMOVED and assert `find_spec(...) is None`."""
+ORPHANED to REMOVED and assert `find_spec(...) is None`.)"""
 
 import ast
 import importlib.util
@@ -37,8 +39,6 @@ LIVE = [
 ]
 
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "shellmate"
-# Files that make up the dead cluster: they may import each other, nothing else may import them.
-CLUSTER = {n.replace(".", "/") + ".py" for n in ORPHANED}
 
 
 def _imported_names(path: pathlib.Path) -> set:
@@ -54,12 +54,14 @@ def _imported_names(path: pathlib.Path) -> set:
 
 
 @pytest.mark.parametrize("name", ORPHANED)
-def test_no_live_module_imports_an_orphaned_one(name):
+def test_removed_module_stays_removed(name):
+    assert importlib.util.find_spec(name) is None, f"{name} is back: it was deleted as dead code"
+
+
+@pytest.mark.parametrize("name", ORPHANED)
+def test_nothing_imports_a_removed_module(name):
     for f in ROOT.rglob("*.py"):
-        rel = "shellmate/" + f.relative_to(ROOT).as_posix()
-        if rel in CLUSTER:
-            continue
-        assert name not in _imported_names(f), f"{rel} imports {name}: it is no longer orphaned"
+        assert name not in _imported_names(f), f"{f} imports the removed module {name}"
 
 
 @pytest.mark.parametrize("name", LIVE)
