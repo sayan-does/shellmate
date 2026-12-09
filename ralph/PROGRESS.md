@@ -14,7 +14,7 @@ Verified by commands run in the final iteration (iter 31):
 | Whole-journey walkthrough in ONE real pwsh (`tests/journey/walkthrough.py`, output in `ralph/WALKTHROUGH.txt`) | 15 steps, exit 0, daemon port left free |
 | Live AI tests (`-m live`) | none exist / no API key here: **NOT RUN** |
 | Real ble.sh / bash / zsh | **NOT RUN** (Linux-only); adapter logic covered by stubbed/static tests |
-| Visible Windows Terminal tab (Layer 2) | **NOT PASSED**, see BLOCKED |
+| Visible Windows Terminal tab (Layer 2) | **3 passed** (SM_VISIBLE_OK=1 pytest -m visible, 74 s) after the user set WT `elevate` to false; keys delivered (marker proof), `rm -rf /` shows [STOP]/Why/Try and the stub never ran |
 
 **What changed for the user** (full detail: docs/TUI_REDESIGN.md, README.md):
 - Every CLI screen is a few plain lines: `sm --help` 19 -> 9 lines, `sm status` 35-45 -> 5, `sm enable` ~25 -> 5, errors are one `sm:` stderr line, config/install/disable/uninstall one line per fact.
@@ -33,7 +33,7 @@ Verified by commands run in the final iteration (iter 31):
 
 
 ## BLOCKED / needs you (the loop cannot finish these alone, so no completion promise was emitted)
-1. **Visible Windows Terminal tab check (Layer 2, a Phase 3/5/6 gate).** Your WT has `"elevate": true` in `profiles.defaults`; I can only type into an elevated tab because this Claude session is elevated now. The `ShellMate-E2E` tab I used was left with a wedged shell by my early runs and must be **closed and reopened** (`wt -w 0 new-tab --title ShellMate-E2E pwsh`), then run `SM_VISIBLE_OK=1 pytest -m visible`. Layer 1 (a real hidden ConPTY pwsh with real keystrokes) covers the same journey and is green.
+1. ~~**Visible Windows Terminal tab check (Layer 2).**~~ DONE (see table). Old note: Your WT has `"elevate": true` in `profiles.defaults`; I can only type into an elevated tab because this Claude session is elevated now. The `ShellMate-E2E` tab I used was left with a wedged shell by my early runs and must be **closed and reopened** (`wt -w 0 new-tab --title ShellMate-E2E pwsh`), then run `SM_VISIBLE_OK=1 pytest -m visible`. Layer 1 (a real hidden ConPTY pwsh with real keystrokes) covers the same journey and is green.
 2. **Delete 12 orphaned modules?** Inventory under Decisions. Nothing was deleted (auto-mode blocked it and RALPH_PROMPT says to ask).
 3. **B18:** explain HIGH/CRITICAL rule-engine hits (e.g. `rm -rf ./build`) BEFORE running (adds ~0.2-0.7 s per Enter) or remove the dead after-Enter timer path? Today only the 10 catastrophic rules block before running.
 4. Optional: `pip install -e .` so the global shellmate-cli 3.0.1 / shellmate 3.0.0 in site-packages stop shadowing the repo for scripts run by path (the adapters are now safe from it, other tools may not be).
