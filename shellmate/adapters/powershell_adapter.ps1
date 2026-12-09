@@ -226,6 +226,20 @@ try {
 
         # Tier 1: Instant catastrophic check
         $instant = Invoke-ShellMateInstantCheck -Command $command
+
+        # Tier 1b (B18): a command the local rules do not know may still be risky. Ask the running
+        # daemon, but only for a short, fixed time: a [STOP] answer in time gates the command the same
+        # way a local rule does; no daemon, or a slow one (the AI takes ~2 s), means Enter just runs.
+        $daemonLines = $null
+        if (-not ($instant -and $instant.matched) -and $script:ShellMateLastDangerous -ne $command) {
+            $answer = Invoke-ShellMateDaemonPartial -Partial $command -Width (Get-ShellMateWidth) -TimeoutMs 800
+            $answerLines = @($answer.preview_lines)
+            if ($answerLines.Count -gt 0 -and "$($answerLines[0].text)".StartsWith("[STOP]")) {
+                $daemonLines = $answerLines
+                $instant = [pscustomobject]@{ matched = $true; preview_lines = $answerLines; message = "risky command" }
+            }
+        }
+
         if ($instant -and $instant.matched) {
             # Double-tap confirm: first Enter blocks (and explains), second allows
             if ($script:ShellMateLastDangerous -ne $command) {

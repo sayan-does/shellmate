@@ -102,8 +102,10 @@ class ShellMateClient:
             writer.close()
             await writer.wait_closed()
             return json.loads(data.decode("utf-8"))
+        except asyncio.TimeoutError:
+            return {"status": "error", "error": "ShellMate did not answer in time (the AI is slow right now)"}
         except Exception as e:
-            return {"status": "error", "error": str(e)}
+            return {"status": "error", "error": str(e) or type(e).__name__}
 
 
 def analyze_command(command, user_queries=None, overrides=None, directives=None):

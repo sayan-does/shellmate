@@ -131,8 +131,10 @@ class PSReadLineSyncClient:
                 asyncio.wait_for(client.send_command_partial(command, width=width or None), timeout=timeout)
             )
             return result
+        except asyncio.TimeoutError:
+            return {"status": "error", "error": "ShellMate did not answer in time (the AI is slow right now)"}
         except Exception as e:
-            return {"status": "error", "error": str(e)}
+            return {"status": "error", "error": str(e) or type(e).__name__}
         finally:
             loop.close()
 
