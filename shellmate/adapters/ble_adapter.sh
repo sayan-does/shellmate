@@ -237,15 +237,30 @@ function ble/widget/shellmate-check-catastrophic {
   fi
 }
 
+# ble.sh keeps the line being edited in _ble_edit_str (READLINE_LINE is plain readline's).
+function _shellmate_current_line {
+  printf '%s' "${_ble_edit_str-${READLINE_LINE-}}"
+}
+
+# Print text above the prompt the way ble.sh expects (it redraws the prompt afterwards).
+function _shellmate_ble_print {
+  if type ble/widget/print &>/dev/null; then
+    ble/widget/print "$1"
+  else
+    printf '%s
+' "$1"
+  fi
+}
+
 function ble/widget/shellmate-before-exec {
-  local line="${READLINE_LINE}"
+  local line; line=$(_shellmate_current_line)
 
   # Gate 1: a catastrophic command is explained once; the second Enter is the explicit confirm
   local instant_json
   if instant_json=$(sm_instant_check "$line"); then
     if [[ "$_SHELLMATE_LAST_DANGEROUS" != "$line" ]]; then
       _SHELLMATE_LAST_DANGEROUS="$line"
-      _shellmate_print_preview "$instant_json"
+      _shellmate_ble_print "$(_shellmate_print_preview "$instant_json")"
       return 1
     fi
   fi
@@ -272,6 +287,14 @@ function ble/widget/shellmate-before-exec {
   _SHELLMATE_TAB_STATE=""
   _SHELLMATE_TAB_CMD=""
   return 0
+}
+
+# Enter. A PREEXEC hook cannot stop a command in ble.sh, so Enter itself is bound to this widget:
+# it runs the gates above and only then lets ble.sh accept the line.
+function ble/widget/shellmate-accept-line {
+  if ble/widget/shellmate-before-exec; then
+    ble/widget/accept-line
+  fi
 }
 
 function ble/widget/shellmate-cancel-debounce {
@@ -344,13 +367,12 @@ print('\n'.join(get_completions(sys.argv[1])))
   fi
 }
 
-# Bind hooks only when ble.sh is present
+# Bind hooks only when ble.sh is present. ble-bind takes the widget NAME without the
+# `ble/widget/` prefix. The per-keystroke widget (ble/widget/shellmate-on-keystroke) is not
+# bound: it ran a Python process on every key press.
 if type blehook &>/dev/null; then
-  ble-bind -f __default__ 'ble/widget/shellmate-on-keystroke' 2>/dev/null || true
-  ble-bind -f C-i 'ble/widget/shellmate-complete' 2>/dev/null || true   # Tab = C-i
-  blehook PRECMD+=ble/widget/shellmate-check-catastrophic
-  blehook PREEXEC+=ble/widget/shellmate-before-exec
+  ble-bind -f C-i 'shellmate-complete' 2>/dev/null || true       # Tab = C-i
+  ble-bind -f RET 'shellmate-accept-line' 2>/dev/null || true    # Enter
+  ble-bind -f C-m 'shellmate-accept-line' 2>/dev/null || true
   blehook PREEXEC+=ble/widget/shellmate-cancel-debounce
 fi
-
-

@@ -107,17 +107,18 @@ class Terminal:
         name: str = "term",
         settle: float = 3.0,
         load_profile: bool = False,
+        argv: Optional[list] = None,
     ) -> "Terminal":
         """Start `shell` in a ConPTY. If `adapter` is given, dot-source it the
         way a user's $PROFILE does (after PSReadLine is live)."""
         from winpty import PtyProcess
 
-        if shell != "pwsh":
+        if shell != "pwsh" and not argv:
             raise NotImplementedError(
                 f"shell={shell!r}: only pwsh runs live on Windows; bash/zsh/ble.sh "
                 "adapters are covered by static tests (Linux-only live checks)."
             )
-        exe = find_pwsh()
+        exe = find_pwsh() if not argv else argv[0]
         if not exe:
             raise TerminalError("pwsh not found on PATH")
 
@@ -130,12 +131,14 @@ class Terminal:
         full_env.pop("SHELL", None)  # a PowerShell user has no $SHELL
         # -NoProfile: the test, not the user's profile, decides what loads.
         proc = PtyProcess.spawn(
-            [exe] + ([] if load_profile else ["-NoProfile"]) + ["-NoLogo", "-NoExit"],
+            list(argv) if argv else [exe] + ([] if load_profile else ["-NoProfile"]) + ["-NoLogo", "-NoExit"],
             dimensions=(rows, cols),
             cwd=cwd,
             env=full_env,
         )
         term = cls(proc, cols, rows, name=name)
+        if argv:
+            return term          # a non-PowerShell shell: the caller waits for its own prompt
         if not term.wait_for_text("PS ", timeout=20):
             time.sleep(1.0)
         if adapter:
