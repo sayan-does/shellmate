@@ -50,7 +50,8 @@ python 3.13.12 default; uv 0.11.23; py3.11 present via uv, 3.10 and 3.12 downloa
 
 
 ## Bugs
-(continue numbering from B27; previous loop: B1-B26 in `ralph/PROGRESS.md`)
+(previous loop: B1-B26 in `ralph/PROGRESS.md`)
+- **B27 OPEN (learning feature unreachable):** README promises `[?question]`, `[!directive]`, `[@key=value]` typed inline ("adapters strip and honor them"). Real PowerShell probe (iter 2): the adapter does nothing with them; the literal text is passed to the command as arguments (`Write-Output hello [?why is this dangerous]` prints `[?why is this dangerous]` as words) and no answer appears. The daemon strips them from the partial analysis but discards the queries (`_queries` unused in `_handle_analyze_partial`); the query agent is only reachable through the full-command path that the removed `sm analyze` used. bash adapter: no handling either. Plan (test-first, after layers T4-T6): on Enter, if the line has bracket syntax, (1) `[?q]`: send command+queries to the daemon's full path, print the answer in the standard Why/Try layout, DO NOT run, put the cleaned command back in the buffer; no key = one line saying the answer needs a key; (2) `[!..]`/`[@..]`: strip for analysis, run the cleaned command; (3) same in ble.sh; (4) journey tests incl. a live one with the key.
 
 ## Decisions needing the user
 (none yet)
