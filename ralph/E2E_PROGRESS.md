@@ -28,8 +28,26 @@ python 3.13.12 default; uv 0.11.23; py3.11 present via uv, 3.10 and 3.12 downloa
 - e2e_package `@linux` x2: Linux-only; TODO run in WSL (see checklist).
 - e2e_package `test_phase3_cli_lifecycle.py:61`: binding port 9823 is restricted on Windows (design of the test).
 
-## Matrix (capability x layer)
-To be filled in iteration 2 after mapping existing tests (J01-J60, e2e, e2e_package, windows_e2e).
+## Matrix (capability x layer): existing coverage, then GAPS to close in T8
+| Capability | Covered by | GAP |
+|---|---|---|
+| Install / reinstall / uninstall | j04, j11, j43, j45, e2e_package phase3+5, j54, j60 | upgrade from the PREVIOUS wheel over an old-style profile line; Documents redirected to OneDrive (B6); Windows PowerShell 5.1 profile |
+| enable / disable / status | j08, j41, j44, j54, j60 | `sm status` in every state: bad key, model unavailable (needs key), stale PID |
+| Config / key / provider / Tab setting | j20, j42, e2e_package phase2+6, j54 | provider fallback order with a real second key; `NO_COLOR` on every screen |
+| Warnings (STOP/Why/Try, confirm gate) | j12, j16, j30-j33, j53, j55, j60, visible | `[CAREFUL]` path on a real terminal; risky-not-catastrophic with live AI (j52 only 4 cases) |
+| Quiet for safe commands | j12, j16, j55 | |
+| Suggestions (ghost text) | j50, j34 | PowerShell 5.1 has none by design (Tab fallback) |
+| Tab on/off | j21, j34, j50, j53, j60 | zsh (static only) |
+| Learning: Why/Try teaching | j30, j31, j33, j60 | |
+| Learning: `[?question]` queries | j16 (J19 stripped only) | **GAP: answers never tested (needs key)** |
+| Learning: what-if / consequence preview | j16 (J17 shape) | **GAP: live content never judged** |
+| Learning: command guide, remediation alternatives | e2e layer4 (providers) | **GAP: no journey test reaches them as a user**; discoverability unknown |
+| Startup / cold start | j44, j54, j61 | cold daemon first answer (known 1.9 s) pinned; first live AI answer cold |
+| Persistence | j54, e2e_package phase2 | cache file across daemon restarts; key rotation without restart (B14, needs key) |
+| Robustness | j55 | non-UTF8 console codepage; read-only profile; antivirus-locked DLL cache |
+| Clean room | j60 (Win A, Win B, Linux), j61 (wheel x3.10-3.12) | Linux e2e_package under WSL |
+| Visible terminal | test_visible_* | |
+
 
 ## Bugs
 (continue numbering from B27; previous loop: B1-B26 in `ralph/PROGRESS.md`)
