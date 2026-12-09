@@ -323,4 +323,4 @@ echo BUILT
         finally:
             t.close()
     finally:
-        _wsl(f"{base}; sm disable >/dev/null 2>&1; pkill -u $(id -u) -f 'shellmate.*daemon' 2>/dev/null; rm -rf {cr}", 60)
+        _wsl(f"{base}; sm disable >/dev/null 2>&1; rm -rf {cr}", 60)

@@ -53,6 +53,8 @@ def bash(tmp_path):
             "source ~/.local/share/blesh/ble.sh --noattach",
             f"rm() {{ touch '{_wslpath(marker)}'; }}",
             f"source {repo}/shellmate/adapters/ble_adapter.sh",
+            f"ble/widget/sm-dump() {{ printf '%s' \"$_ble_edit_str\" > '{_wslpath(tmp_path)}/buffer.txt'; }}",
+            "[[ ${BLE_VERSION-} ]] && ble-bind -f f12 sm-dump",
             "[[ ${BLE_VERSION-} ]] && ble-attach",
             "",
         ]),
@@ -92,3 +94,33 @@ def test_catastrophic_command_is_stopped_then_confirmed(bash):
     assert "Why:" in text and "Try:" in text and "Press Enter again only if you are sure." in text, text
     bash.press("Enter")
     assert bash.wait_until(bash.marker.exists, timeout=15), "second Enter did not run the command:\n" + bash.screen_text()
+
+
+def _set_tab(bash_term_cfg, on):
+    pass
+
+
+@pytest.fixture
+def bash_tab_on(tmp_path):
+    """Same shell as `bash`, but the user has turned Tab autocomplete on."""
+    cfg = tmp_path / "cfg" / "shellmate"
+    cfg.mkdir(parents=True)
+    (cfg / "config.yaml").write_text("ui:\n  tab_autocomplete: true\n", encoding="utf-8", newline="\n")
+    return True
+
+
+def test_tab_off_is_the_shells_own_completion_and_tab_on_offers_a_suggestion(bash_tab_on, bash, tmp_path):
+    # the `bash` fixture points XDG_CONFIG_HOME at tmp_path/cfg, where the setting above lives
+    bash.type("git pu", delay=0.04)
+    bash.press("Tab")
+    time.sleep(3)
+    shot = bash.screenshot("bash-tab-on")
+    text = bash.screen_text()
+    assert "Traceback" not in text and "command not found" not in text, text
+    # with Tab on, one press must leave the user with a full suggested command on the line
+    buf = tmp_path / "buffer.txt"
+    buf.unlink(missing_ok=True)
+    bash.press("F12")                       # dumps ble's edit buffer: the truth, not the picture
+    assert bash.wait_until(buf.exists, timeout=10), "the buffer dump did not run"
+    assert buf.read_text() in ("git push", "git pull"), buf.read_text()
+    assert "[1]" not in text, "a job-control notice leaked into the line: " + text

@@ -60,7 +60,8 @@ _STUBS = """
 READLINE_LINE='git pu'; READLINE_POINT=6
 ble/widget/complete() { echo NATIVE-TAB; }
 _shellmate_resolve_root() { echo /fake/root; }
-python3() { echo 'git push'; echo 'git pull'; }
+python3() { if [[ "$1" == *ps_client.py ]]; then echo IGNORED; else echo 'git push'; fi; }
+ble/widget/insert-string() { READLINE_LINE="$READLINE_LINE$1"; }
 _shellmate_show_consequence_async() { echo "CONSEQUENCE:$1"; }
 _shellmate_clear_annotation() { :; }
 """
@@ -76,18 +77,18 @@ def test_tab_off_is_the_native_completion_and_never_calls_python(tmp_path):
 
 
 @needs_bash
-def test_tab_on_first_suggests_second_accepts(tmp_path):
+def test_tab_on_accepts_the_suggestion_in_one_press(tmp_path):
+    """One Tab accepts (like PowerShell): the missing part is inserted and the preview is asked for."""
     home = _cfg(tmp_path, "ui:\n  tab_autocomplete: true\n")
     script = "\n".join([
         _src(), _STUBS,
-        "ble/widget/shellmate-complete >/dev/null 2>&1",
-        'echo "STATE1=$_SHELLMATE_TAB_STATE"',
         "ble/widget/shellmate-complete",
         'echo "LINE=$READLINE_LINE"',
+        'echo "STATE=$_SHELLMATE_TAB_STATE"',
     ])
     out = _bash(script, home)
-    assert "STATE1=suggested" in out, out
     assert "LINE=git push" in out and "CONSEQUENCE:git push" in out, out
+    assert "STATE=consequence_shown" in out, out
 
 
 @needs_bash

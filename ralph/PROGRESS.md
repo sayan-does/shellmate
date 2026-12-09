@@ -61,7 +61,7 @@ Verified by commands run in the final iteration (iter 31):
   - Skipped: 13 Linux-only, 1 tmux missing.
 
 ## Journey inventory
-| J24 | Tab autocomplete setting | `sm config set tab on/off`; Tab in pwsh | off: native Tab untouched; on: Tab accepts a ShellMate suggestion | config/settings.py, cli/commands/config.py, adapter Tab handler | works (pwsh), bash/ble TODO |
+| J24 | Tab autocomplete setting | `sm config set tab on/off`; Tab in pwsh | off: native Tab untouched; on: Tab accepts a ShellMate suggestion | config/settings.py, cli/commands/config.py, adapter Tab handler | works: pwsh (test_j50/j21) and REAL bash + ble.sh in WSL (test_j53: one Tab inserts `git push`, read from ble's edit buffer); zsh static only |
 Built from code (iter 1). Status values: untested, suspect (code reading points to a bug, not yet proven), works, broken.
 
 | # | step | trigger | expected visible result | code | status |
@@ -83,7 +83,7 @@ Built from code (iter 1). Status values: untested, suspect (code reading points 
 | J15 | Catastrophic block | type `rm -rf /` + Enter | red `[!] BLOCKING`; Enter suppressed; 2nd Enter runs | adapter Enter handler → rules/catastrophic_matcher.py | works |
 | J16 | Post-run annotation | Enter on a risky command | annotation line after a 300ms debounce | adapter Start-ShellMateDebounce → /analyze-partial | works |
 | J17 | Consequence preview | Tab-accept a risky suggestion | 3 lines: what happens / reversible + scope / safe alt | adapter Show-ShellMateConsequence, orchestration consequence_builder | works |
-| J18 | Confirm gate | Enter on HIGH/CRITICAL after preview | "Press Enter again", 2nd Enter runs | adapter Enter handler | blocked (needs Tab-accept path, see J14/B3) |
+| J18 | Confirm gate | Enter on HIGH/CRITICAL after preview | "Press Enter again", 2nd Enter runs | adapter Enter handler | works (test_j33 pwsh, test_j51 daemon gate, test_j53 real ble.sh, test_j60 clean room) |
 | J19 | Bracket syntax | `cmd [?question]`, `[!directive]`, `[@env=prod]` | query answer / directive honoured; brackets stripped | server._handle_analyze_partial, agents/query.py | partial: brackets stripped = works; query ANSWER needs an API key, not yet verified |
 | J20 | Daemon endpoints | IPC `/status`, `/instant-check`, `/analyze-partial`, `health`, `shutdown` | JSON responses | daemon/server.py | works |
 | J21 | Offline/no-key behaviour | no API key | deterministic rules/catastrophic still work; clear warning | providers/router.py, lifecycle warnings | works |
@@ -118,6 +118,9 @@ Docs vs code:
 - **B18 FIXED:** Enter asks the running daemon (800 ms budget) about commands the local rules miss; a `[STOP]` answer gates the command, a slow/missing daemon never delays Enter (test_j51, fake daemon). Live finding: new commands cost the AI ~2-2.5 s, cache hits are instant, so the first run of a new risky command is not gated; the after-Enter pass caches it and the next attempt is. Cold request: the client used to return an empty error after 5 s (now "ShellMate did not answer in time").
 - **B22 FIXED:** `ble_adapter.sh` was CRLF in a Windows checkout (autocrlf), bash could not parse it. `.gitattributes` pins `*.sh`/`*.zsh` to LF; guard test.
 - **B23 FIXED:** the bash adapter had never run on real ble.sh: `ble-bind` needs widget names without the `ble/widget/` prefix, a PREEXEC hook cannot block a command (Enter is now bound to `shellmate-accept-line`), previews print via `ble/widget/print`, the per-keystroke Python spawn is no longer bound. Real WSL bash + ble.sh tests (test_j53): stub proof, safe command, `rm -rf /` stopped then confirmed.
+- **B24 FIXED:** `sm install` asked `Add an API key now? [Y/n]` (default Yes) although the README says Enter skips; now default No (found by the clean-room journey).
+- **B26 FIXED:** bash Tab (Tab on) never worked on real ble.sh: the widget read `READLINE_LINE` (empty under ble), so it fell through to native completion (`git pu` -> `git spike_results/`); it now reads `_ble_edit_str`, uses the same suggestion tables as the PowerShell ghost text, accepts in ONE press via `ble/widget/insert-string`, and starts its background preview without bash's `[1] pid` job notice scribbling on the line.
+- **Clean room (test_j60):** a freshly BUILT wheel in a new venv, empty HOME with a space in the user name, PATH = venv + pwsh + Windows only: Windows A (pip in the shell's python), Windows B (isolated tool install + bare python; the matcher still works because running it by path puts the installed package's site-packages on sys.path, fragile but fine), Linux WSL (ble.sh downloaded from its release page). Whole README journey with real keystrokes passes.
 - **Cold start (measured, kept):** right after `sm enable` the daemon is still importing AI libraries; first rule answer ~1.9 s, instant ~2.6 s after enable (test_j54).
 - **Session 2 test additions:** dead code deleted (12 modules, approved), test_j51 Enter gate, test_j52 live Groq (key from env only), test_j53 real bash, test_j54 cold start + persistence + clean wheel install, test_j55 quoting/odd home/two shells/dying daemon, visible tab 3 passed (WT elevate=false).
 

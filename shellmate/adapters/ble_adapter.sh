@@ -113,6 +113,11 @@ _shellmate_show_consequence_async() {
   _shellmate_draw_preview '{"preview_lines":[{"text":"  Checking...","role":"dim"}]}'
   _shellmate_cancel_debounce
 
+  # An interactive bash announces a background job ("[1] 4250") in the middle of the user's line;
+  # start ours with job-control messages off, then put the shell back as it was.
+  local _sm_opts=$-
+  set +m
+  {
   (
     local sm_path raw first_role
     sm_path=$(_shellmate_resolve_root)
@@ -130,7 +135,9 @@ _shellmate_show_consequence_async() {
       rm -f "$_SHELLMATE_STATE_FILE"
     fi
   ) &
+  } 2>/dev/null   # bash prints the "[1] pid" job notice to ITS stderr: drop it
   _SHELLMATE_DEBOUNCE_PID=$!
+  [[ "$_sm_opts" == *m* ]] && set -m
 }
 
 sm_instant_check() {
@@ -315,56 +322,44 @@ function ble/widget/shellmate-complete {
     return
   fi
 
-  local line="${READLINE_LINE}"
-
-  # Second Tab: suggestion already shown → accept it and trigger consequence
-  if [[ "$_SHELLMATE_TAB_STATE" == "suggested" && -n "$_SHELLMATE_TAB_CMD" ]]; then
-    READLINE_LINE="$_SHELLMATE_TAB_CMD"
-    READLINE_POINT=${#READLINE_LINE}
-    _SHELLMATE_TAB_STATE="consequence_shown"
-    _shellmate_clear_annotation
-    _shellmate_show_consequence_async "$_SHELLMATE_TAB_CMD"
-    return
-  fi
-
-  # Reset state on fresh Tab
-  _SHELLMATE_TAB_STATE=""
-  _SHELLMATE_TAB_CMD=""
+  # ble.sh keeps the line in _ble_edit_str (READLINE_LINE is empty here).
+  local line; line=$(_shellmate_current_line)
   if [[ ${#line} -lt 2 ]]; then ble/widget/complete; return; fi
 
   local sm_path
   sm_path=$(_shellmate_resolve_root)
   if [[ -z "$sm_path" ]]; then ble/widget/complete; return; fi
 
-  local completions
-  completions=$(python3 -c "
-import sys
-sys.path.insert(0, r'''$sm_path''')
-from completion.bash_adapter import get_completions
-print('\n'.join(get_completions(sys.argv[1])))
-" "$line" 2>/dev/null)
+  # Same suggestion tables as the PowerShell ghost text (ipc/ps_client.py --complete): every
+  # suggestion is a FULL line that extends what was typed, so accepting = inserting the rest.
+  local first
+  first=$(python3 "$sm_path/ipc/ps_client.py" --complete "$line" 2>/dev/null | python3 -c '
+import sys, json
+try:
+    c = json.load(sys.stdin).get("completions") or []
+except Exception:
+    c = []
+print(c[0] if c else "")
+')
 
-  if [[ -n "$completions" ]]; then
-    local first
-    first=$(echo "$completions" | head -n1)
-    if [[ "$first" != "$line" ]]; then
-      _SHELLMATE_TAB_CMD="$first"
-      _SHELLMATE_TAB_STATE="suggested"
-      local suffix="${first#$line}"
-      # Autocomplete ghost-text is a suggestion -> green (92), per shellmate/ui/colors.py.
-      if [[ -n "$suffix" ]] && type ble/canvas/put.draw &>/dev/null; then
-        ble/canvas/put.draw "\e[92m${suffix}\e[m"
-      elif [[ -n "$suffix" ]]; then
-        printf '\e[92m%s\e[m' "$suffix" >/dev/tty
-        printf '\e[%dD' "${#suffix}" >/dev/tty
-      fi
+  if [[ -n "$first" && "$first" != "$line" && "$first" == "$line"* ]]; then
+    local suffix="${first#"$line"}"
+    if type ble/widget/insert-string &>/dev/null; then
+      ble/widget/insert-string "$suffix"
+    else
+      READLINE_LINE="$first"; READLINE_POINT=${#READLINE_LINE}
     fi
+    _SHELLMATE_TAB_STATE="consequence_shown"
+    _SHELLMATE_TAB_CMD="$first"
+    # what this command will do, drawn under the prompt (the daemon's answer, if it has one)
+    _shellmate_show_consequence_async "$first"
+    return
   fi
 
   # Nothing of ours to offer: Tab does what it always does.
-  if [[ "$_SHELLMATE_TAB_STATE" != "suggested" ]]; then
-    ble/widget/complete
-  fi
+  _SHELLMATE_TAB_STATE=""
+  _SHELLMATE_TAB_CMD=""
+  ble/widget/complete
 }
 
 # Bind hooks only when ble.sh is present. ble-bind takes the widget NAME without the
