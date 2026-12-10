@@ -51,8 +51,10 @@ def test_matcher_script_no_match_has_no_lines():
 # ---- in a real terminal -------------------------------------------------------------------
 @pytest.fixture
 def pw(user_env, tmp_path):
-    def make(cols=110):
-        t = T.Terminal.launch(adapter=ADAPTER, env=user_env, cwd=str(REPO), name=f"j33-{cols}", settle=4.0, cols=cols)
+    def make(cols=110, colour=False):
+        # the fixture environment sets NO_COLOR=1; a test about colours must unset it (None = unset)
+        env = {**user_env, "NO_COLOR": None} if colour else user_env
+        t = T.Terminal.launch(adapter=ADAPTER, env=env, cwd=str(REPO), name=f"j33-{cols}", settle=4.0, cols=cols)
         ran = tmp_path / f"rm-ran-{cols}.marker"
         install_rm_stub(t, ran)  # SAFETY: proves rm is harmless before anything is typed
         t.ran = ran
@@ -74,7 +76,7 @@ def _row_of(t, needle):
 
 @needs_term
 def test_block_draws_the_stop_preview_in_order_with_roles_as_colours(pw):
-    t = pw()
+    t = pw(colour=True)
     t.type("rm -rf /")
     t.press("Enter")
     assert t.wait_for_text("[STOP]", timeout=20), t.screen_text()
@@ -91,6 +93,21 @@ def test_block_draws_the_stop_preview_in_order_with_roles_as_colours(pw):
     assert red in ("brightred", "red"), red
     assert green in ("brightgreen", "green"), green
     assert why in ("brightblack", "black", "default"), why   # dim
+    t.press("Ctrl+C")
+
+
+@needs_term
+def test_no_color_prints_the_same_block_without_any_colour(pw):
+    """B32: the README says "I want plain text: set NO_COLOR". The shell adapters ignored it."""
+    t = pw()                                   # the fixture environment has NO_COLOR=1
+    t.type("rm -rf /")
+    t.press("Enter")
+    assert t.wait_for_text("[STOP]", timeout=20), t.screen_text()
+    t.wait_for_idle(0.8, timeout=5)
+    for needle in ("[STOP]", "Why:", "Try:", "Press Enter again"):
+        fg = t.style_of(needle)["fg"]
+        assert fg == "default", f"{needle!r} is coloured ({fg}) although NO_COLOR is set"
+    assert not t.ran.exists()
     t.press("Ctrl+C")
 
 

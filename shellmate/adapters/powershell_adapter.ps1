@@ -54,6 +54,7 @@ function Show-ShellMateAnnotation {
         default { "${ESC}[93m" }
     }
     $reset = "${ESC}[0m"
+    if ($env:NO_COLOR) { $color = ""; $reset = "" }   # https://no-color.org: any non-empty value = plain text
 
     # Fallback for legacy consoles without VT
     if (-not $env:TERM -and $PSVersionTable.PSVersion.Major -le 5) {
@@ -85,6 +86,7 @@ function Show-ShellMatePreview {
     if ($rows.Count -eq 0) { return }
     $ESC = [char]27
     $sgr = @{ caution = "91"; warning = "93"; suggestion = "92"; dim = "90" }
+    if ($env:NO_COLOR) { $sgr = @{} }                 # plain text: every row falls back to the default colour
     $n = $rows.Count
     $script:SMPreviewRows = [Math]::Max($script:SMPreviewRows, $n)
 
@@ -520,7 +522,7 @@ if ($true) {
                     if ($suffix) {
                         # Autocomplete ghost-text is a suggestion -> green (92),
                         # matching shellmate/ui/colors.py.
-                        [Console]::Write("${ESC}[92m${suffix}${ESC}[0m")
+                        if ($env:NO_COLOR) { [Console]::Write($suffix) } else { [Console]::Write("${ESC}[92m${suffix}${ESC}[0m")}
                         [Console]::Write("${ESC}[$($suffix.Length)D")
                     }
                     return

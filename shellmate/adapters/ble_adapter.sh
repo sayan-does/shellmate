@@ -35,18 +35,27 @@ _SHELLMATE_TTY="${_SHELLMATE_TTY:-/dev/tty}"
 _SHELLMATE_STATE_FILE="${_SHELLMATE_STATE_FILE:-${XDG_RUNTIME_DIR:-/tmp}/shellmate-confirm-$$}"
 _SHELLMATE_PREVIEW_ROWS=0
 
+# NO_COLOR (https://no-color.org): any non-empty value means plain text.
+# _shellmate_paint <sgr> <text> prints one line, coloured unless NO_COLOR is set.
+_shellmate_paint() {
+  if [[ -n "${NO_COLOR:-}" ]]; then printf '%s\n' "$2"; else printf '\033[%sm%s\033[0m\n' "$1" "$2"; fi
+}
+
 # JSON that carries preview_lines -> ANSI lines on stdout (colour by role: red=stop,
 # yellow=careful, green=Try, grey=Why). The LAYOUT is computed once, in Python.
 _shellmate_print_preview() {
   python3 -c '
-import sys, json
+import sys, json, os
 sgr = {"caution": "91", "warning": "93", "suggestion": "92", "dim": "90"}
+if os.environ.get("NO_COLOR"):
+    sgr = {}
 try:
     lines = json.loads(sys.argv[1]).get("preview_lines") or []
 except Exception:
     lines = []
 for l in lines:
-    print("\033[%sm%s\033[0m" % (sgr.get(l.get("role"), "0"), l.get("text", "")))
+    code = sgr.get(l.get("role"))
+    print(("\033[%sm%s\033[0m" % (code, l.get("text", ""))) if code else l.get("text", ""))
 ' "$1" 2>/dev/null
 }
 
@@ -90,7 +99,7 @@ _shellmate_render_annotation() {
   local text="$1"
   _SHELLMATE_LAST_ANNOTATION="$text"
   if type ble/canvas/put.draw &>/dev/null; then
-    ble/canvas/put.draw "\e[91m${text}\e[m"
+    if [[ -n "${NO_COLOR:-}" ]]; then ble/canvas/put.draw "${text}"; else ble/canvas/put.draw "\e[91m${text}\e[m"; fi
   else
     # ANSI: save cursor, move down, clear line, write, restore
     printf '\e[s\e[1B\e[2K%s\e[u' "$text" >/dev/tty 2>/dev/null || true
@@ -280,7 +289,7 @@ function ble/widget/shellmate-before-exec {
   if [[ -n "$required" && "$required" == "$line" ]]; then
     if [[ "$_SHELLMATE_CONSEQUENCE_CONFIRM_ARMED" != "$line" ]]; then
       _SHELLMATE_CONSEQUENCE_CONFIRM_ARMED="$line"
-      printf '\033[91m%s\033[0m\n' "Press Enter again only if you are sure."
+      _shellmate_ble_print "$(_shellmate_paint 91 "Press Enter again only if you are sure.")"
       return 1
     fi
     _SHELLMATE_CONSEQUENCE_REQUIRE_CONFIRM=""
@@ -327,8 +336,7 @@ function _shellmate_ask {
   raw=$(python3 "$sm_path/ipc/ps_client.py" "$cmd" --width "${COLUMNS:-80}" "${args[@]}" 2>/dev/null)
   text=$(_shellmate_print_preview "$raw")
   if [[ -z "$text" ]]; then
-    text=$(printf '[93m%s[0m
-[90m%s[0m'       "ShellMate is not running, so it cannot answer." "Try: sm enable")
+    text=$(_shellmate_paint 93 "ShellMate is not running, so it cannot answer."; _shellmate_paint 90 "Try: sm enable")
   fi
   _shellmate_ble_print "$text"
 }

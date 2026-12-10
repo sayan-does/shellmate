@@ -122,3 +122,16 @@ _shellmate_draw_preview "$j"
         assert text in out
     assert out.count(f"{ESC}[1B{ESC}[1G{ESC}[2K") == 3, repr(out)                  # each row at column 1
     assert out.endswith(f"{ESC}8"), repr(out[-12:])
+
+
+@needs_bash
+def test_no_color_means_no_escape_codes_in_what_the_adapter_prints():
+    """B32: the README promises plain text with NO_COLOR; the preview rows and the helper must obey it."""
+    lines = '{"preview_lines":[{"text":"[STOP] x","role":"caution"},{"text":"  Why: y","role":"dim"},{"text":"  Try: z","role":"suggestion"}]}'
+    script = f"_shellmate_print_preview '{lines}'; _shellmate_paint 91 'Press Enter again only if you are sure.'"
+    plain = run(script, {"NO_COLOR": "1"})
+    assert plain.returncode == 0, plain.stderr
+    assert ESC not in plain.stdout, repr(plain.stdout)
+    assert "[STOP] x" in plain.stdout and "Why: y" in plain.stdout and "Press Enter again only if you are sure." in plain.stdout
+    coloured = run(script)
+    assert ESC + "[91m" in coloured.stdout and ESC + "[92m" in coloured.stdout and ESC + "[90m" in coloured.stdout, repr(coloured.stdout)
