@@ -58,7 +58,7 @@ def test_a_slow_first_answer_is_reported_in_words_not_as_an_empty_error(daemon):
 
 
 def test_ai_marks_a_risky_command_and_leaves_a_safe_one_quiet(daemon):
-    risky = _ask("rm -rf ./build")
+    risky = _ask("rm -rf ./*")
     assert risky["status"] == "ok", risky
     assert risky["severity"] in ("HIGH", "CRITICAL"), risky
     assert risky["preview_lines"] and risky["preview_lines"][0]["text"].startswith("[STOP]"), risky
@@ -77,12 +77,16 @@ def test_repeat_answers_come_from_the_cache_fast(daemon):
 
 
 def test_enter_gates_a_risky_command_once_the_daemon_has_seen_it(user_env, daemon, tmp_path):
-    _ask("rm -rf ./build")                    # warm the daemon's cache, like an earlier run would
+    _ask("rm -rf ./*")                    # warm the daemon's cache, like an earlier run would
     t = T.Terminal.launch(adapter=ADAPTER, env=user_env, cwd=str(REPO), name="j52", settle=5.0)
     try:
         ran = tmp_path / "rm-ran.marker"
         install_rm_stub(t, ran)
-        t.type("rm -rf ./build", delay=0.02)
+        t.type("rm -rf ./*", delay=0.02)
+        # Typing fires one daemon look-up per pause. A person finishes typing, then presses Enter;
+        # wait for the daemon to go quiet first, or Enter races the queued look-ups and (by design,
+        # the gate only waits 800 ms) runs ungated.
+        time.sleep(3.0)
         t.press("Enter")
         assert t.wait_for_text("[STOP]", timeout=15), t.screen_text()
         time.sleep(1.0)
