@@ -1,6 +1,7 @@
 """`sm uninstall`: remove the shell hook, and say plainly what was and wasn't touched."""
 
 import os
+import sys
 
 import click
 from shellmate.environment.detector import detect_environment
@@ -13,16 +14,10 @@ _HOOK_COMMENTS = ("# ShellMate hook", "# ShellMate Autocomplete Integration")
 
 
 def _get_rc_file(shell):
-    home = os.path.expanduser("~")
-    rc_map = {
-        "bash": [os.path.join(home, ".bashrc"), os.path.join(home, ".bash_profile")],
-        "zsh": [os.path.join(home, ".zshrc")],
-        "powershell": [
-            os.path.join(home, "Documents", "PowerShell", "Microsoft.PowerShell_profile.ps1"),
-            os.path.join(home, "Documents", "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1"),
-        ],
-    }
-    return rc_map.get(shell, [])
+    # one place decides where the hook lives (install writes it, uninstall and status look there)
+    from shellmate.cli.commands.install import _get_rc_file as _install_rc_file
+
+    return _install_rc_file(shell)
 
 
 def _read(path):

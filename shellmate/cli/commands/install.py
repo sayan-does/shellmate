@@ -1,5 +1,6 @@
 import os
 import shutil
+import sys
 from importlib.resources import as_file, files as _pkg_files
 from pathlib import Path
 
@@ -40,14 +41,61 @@ def _adapter_filename_for_shell(shell: str):
     return None
 
 
+_FOLDERID_PROFILE = "5E6C858F-0E22-4760-9AFE-EA3317B67173"
+_FOLDERID_DOCUMENTS = "FDD39AD0-238F-46AF-ADB4-6C85480369C7"
+
+
+def _windows_known_folder(folder_id: str):
+    """The real path of a Windows known folder (None when it cannot be asked)."""
+    try:
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        class _GUID(ctypes.Structure):
+            _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
+                        ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+        u = uuid.UUID(folder_id.strip("{}"))
+        guid = _GUID(u.time_low, u.time_mid, u.time_hi_version, (ctypes.c_ubyte * 8)(*u.bytes[8:]))
+        out = ctypes.c_wchar_p()
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(out)) != 0:
+            return None
+        value = out.value
+        ctypes.windll.ole32.CoTaskMemFree(out)
+        return value
+    except Exception:
+        return None
+
+
+def _documents_dir() -> str:
+    """Where PowerShell looks for its profile: the user's real Documents folder.
+
+    It is often redirected (OneDrive "known folder move"), and then `~/Documents` is a folder PowerShell
+    never reads: the hook would be written there and silently never load (B31). The redirect is only
+    trusted when `~` really is the signed-in user's profile; a test or a `HOME=` override points the
+    home elsewhere, and must never reach the real profile.
+    """
+    home = os.path.expanduser("~")
+    plain = os.path.join(home, "Documents")
+    if sys.platform != "win32":
+        return plain
+    profile = _windows_known_folder(_FOLDERID_PROFILE)
+    docs = _windows_known_folder(_FOLDERID_DOCUMENTS)
+    if profile and docs and os.path.normcase(os.path.normpath(profile)) == os.path.normcase(os.path.normpath(home)):
+        return docs
+    return plain
+
+
 def _get_rc_file(shell):
     home = os.path.expanduser("~")
+    docs = _documents_dir() if shell == "powershell" else None
     rc_map = {
         "bash": [os.path.join(home, ".bashrc"), os.path.join(home, ".bash_profile")],
         "zsh": [os.path.join(home, ".zshrc")],
         "powershell": [
-            os.path.join(home, "Documents", "PowerShell", "Microsoft.PowerShell_profile.ps1"),
-            os.path.join(home, "Documents", "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1"),
+            os.path.join(docs or home, "PowerShell", "Microsoft.PowerShell_profile.ps1"),
+            os.path.join(docs or home, "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1"),
         ],
     }
     return rc_map.get(shell, [])
