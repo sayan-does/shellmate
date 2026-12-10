@@ -2,7 +2,7 @@ BEGINNER WALK (fresh install, real keystrokes)
 1. building the package and a brand-new virtual environment ...
 
 ----- sm --help -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> sm --help
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> sm --help
 ShellMate 3.0.2 - a safety net for your shell commands
   sm install    Set up your shell
   sm enable     Start ShellMate
@@ -12,14 +12,14 @@ ShellMate 3.0.2 - a safety net for your shell commands
   sm uninstall  Remove it
 First time?  sm install, then sm enable.
 Curious about a command?  Type [?your question] after it.
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User>
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User>
 
 ----- sm install: first question -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> sm install
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> sm install
 Setting up ShellMate for PowerShell...
-  Hook added to C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User\Documents\PowerShell\Microsoft.PowerShell_pr
+  Hook added to C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User\Documents\PowerShell\Microsoft.PowerShell_pr
 ofile.ps1
-  Hook added to C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User\Documents\WindowsPowerShell\Microsoft.PowerS
+  Hook added to C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User\Documents\WindowsPowerShell\Microsoft.PowerS
 hell_profile.ps1
 Add an API key now? [y/N]:
 
@@ -32,42 +32,43 @@ Press Tab to accept ShellMate suggestions? [y/N]:
 ----- sm install: done -----
 Tab accepts: off  (change any time: sm config set tab on|off)
 Done. Open a new PowerShell window (or reload your profile), then run: sm enable
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User>
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User>
 
 ----- new PowerShell window opens (profile loads ShellMate) -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User>
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User>
 
 ----- sm enable -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> sm enable
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> sm enable
 Starting ShellMate... ready (1.4s)
   Safety rules   on
   AI advice      off - no API key (add one: sm config)
   Tab accepts    off (turn on: sm config set tab on)
 
 ----- sm status -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> sm status
-ShellMate is running (pid 19824, up 00:00:00)
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> sm status
+ShellMate is running (pid 15012, up 00:00:00)
+
+----- a safe command (Get-Date): ShellMate should be silent -----
   Safety rules   on
   AI advice      off - no API key (add one: sm config)
   Tab accepts    off (turn on: sm config set tab on)
   Shell hook     installed (PowerShell)
-
------ a safe command (Get-Date): ShellMate should be silent -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> function global:git { 'STUB: git would have run now' | A
-dd-Content 'C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\tmp\git-ran.txt'; Write-Output ('[stub] git ' + ($args -j
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> function global:git { 'STUB: git would have run now' | A
+dd-Content 'C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\tmp\git-ran.txt'; Write-Output ('[stub] git ' + ($args -j
 oin ' ') + ' would run now') }
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> function global:SMStubRm { Set-Content 'C:\Users\defau\A
-ppData\Local\Temp\sm-walk-vwwl8mpf\tmp\rm-ran.txt' ran; Write-Output '[stub] rm would run now' }; Set-Alias rm SMStubRm
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> function global:SMStubRm { Set-Content 'C:\Users\defau\A
+ppData\Local\Temp\sm-walk-m5ycmrhb\tmp\rm-ran.txt' ran; Write-Output '[stub] rm would run now' }; Set-Alias rm SMStubRm
 -Scope Global -Force -Option AllScope
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> Get-Date -Format yyyy
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> Get-Date -Format yyyy
 2026
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User>
 
 ----- git status (safe) -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git status
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git status
 [stub] git status would run now
 
 ----- rm -rf /   (first Enter) -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> rm -rf /
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> rm -rf /
 [STOP] Deletes everything on this drive, with no way to undo it.
        Why: -rf skips every confirmation, and / is the top of the filesystem.
        Try: rm -ri ./folder   (asks before each delete)
@@ -75,65 +76,66 @@ PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> rm -rf /
 
 ----- rm -rf /   (second Enter = I am sure) -----
 [stub] rm would run now
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User>
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User>
 
 ----- git push --force origin main  (first Enter) -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git push --force origin main
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git push --force origin main
 [STOP] Overwrites the remote branch's history with yours.
        Why: Commits other people pushed to that branch can be lost for good.
        Try: git push --force-with-lease   (refuses if someone else pushed first)
        Press Enter again only if you are sure.
 
 ----- ... I changed my mind: Ctrl+C -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git push --force origin main^C
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User>
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git push --force origin main^C
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User>
 
 ----- git reset --hard (first Enter) -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git reset --hard
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git reset --hard
 [STOP] Throws away all uncommitted changes in your working folder.
        Why: Changes that were never committed are not stored in git, so they cannot be recovered.
        Try: git stash   (keeps your changes), then reset if you still want to.
+       Press Enter again only if you are sure.
 
 ----- rm -rf ./build  (risky but not on the local list; no AI key) -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git reset --hard^C
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> rm -rf ./build
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git reset --hard^C
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> rm -rf ./build
 [STOP] Will permanently delete ./build
        Why: Recursively deletes files without confirmation. Consider using -ri for interactive deletion.
        Try: Review the command carefully before executing.
 
 ----- typing a PowerShell delete (not pressing Enter yet) -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> rm -rf ./build^C
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> Remove-Item -Recurse -Force C:\Temp\nothing-here
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> rm -rf ./build^C
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> Remove-Item -Recurse -Force C:\Temp\nothing-here
 
 ----- typing `git pu` (ghost text?) -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> Remove-Item -Recurse -Force C:\Temp\nothing-here^C
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git push   -ri for interactive deletion.
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> Remove-Item -Recurse -Force C:\Temp\nothing-here^C
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git push
 
 ----- Tab with the setting OFF (default) -----
 (nothing new on screen)
 
 ----- sm config set tab on -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git pu^C   -ri for interactive deletion.
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> sm config set tab on
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git pu^C
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> sm config set tab on
 Tab accepts: on - press Tab to take a suggestion.
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User>
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User>
 
 ----- Tab with the setting ON (one press accepts?) -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git push
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git push
 
 ----- a question without an API key -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git push^C
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> rm -rf ./build
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git push^C
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> rm -rf ./build
 No answer: questions need an API key (AI advice is off).
 Try: sm config key
 
 ----- another question (safe command) -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> rm -rf ./build^C
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git status
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> rm -rf ./build^C
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git status
 
 ----- sm config -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> git status^C
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> sm config
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> git status^C
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> sm config
   API key        none - add one: sm config key
   Tab accepts    on (turn off: sm config set tab off)
 Add an API key now? [Y/n]:
@@ -148,24 +150,24 @@ Error: invalid input
 
 ----- a typo: sm nonsense -----
 Aborted
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> sm nonsense
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> sm nonsense
 sm: unknown command 'nonsense'. Try: sm --help
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User>
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User>
 
 ----- sm uninstall -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> sm uninstall
-Removed the ShellMate hook from: C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User\Documents\PowerShell\Micros
-oft.PowerShell_profile.ps1, C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User\Documents\WindowsPowerShell\Micr
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> sm uninstall
+Removed the ShellMate hook from: C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User\Documents\PowerShell\Micros
+oft.PowerShell_profile.ps1, C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User\Documents\WindowsPowerShell\Micr
 osoft.PowerShell_profile.ps1
 Your settings and API keys were kept. To remove the program too: pip uninstall shellmate-cli
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User>
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User>
 
 ----- sm install again after uninstall -----
-PS C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User> sm install
+PS C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User> sm install
 Setting up ShellMate for PowerShell...
-  Hook added to C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User\Documents\PowerShell\Microsoft.PowerShell_pr
+  Hook added to C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User\Documents\PowerShell\Microsoft.PowerShell_pr
 ofile.ps1
-  Hook added to C:\Users\defau\AppData\Local\Temp\sm-walk-vwwl8mpf\New User\Documents\WindowsPowerShell\Microsoft.PowerS
+  Hook added to C:\Users\defau\AppData\Local\Temp\sm-walk-m5ycmrhb\New User\Documents\WindowsPowerShell\Microsoft.PowerS
 hell_profile.ps1
 Add an API key now? [y/N]:
 No problem. Add one any time: sm config key
