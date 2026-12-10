@@ -181,6 +181,17 @@ class ShellMateDaemon:
                 graph.analyze_command(cmd, user_queries=queries, overrides={}), timeout=25
             )
             responses = (result or {}).get("query_responses") or {}
+            # When the AI could not run (no/invalid key, outage) the graph still fills `query_responses` with its
+            # rule-based fallback verdict. That is not an answer to the question, so never show it as one.
+            fallback = str((result or {}).get("provider") or "").lower() == "fallback" or any(
+                "ai analysis unavailable" in str(v).lower() for v in responses.values()
+            )
+            if fallback:
+                rejected = any(w in " ".join(map(str, responses.values())).lower() for w in ("401", "unauthorized", "invalid"))
+                reason = ("No answer: the AI rejected your API key." if rejected
+                          else "No answer: the AI is not available right now.")
+                return {"answered": False, "preview_lines": format_no_answer_lines(
+                    reason, "sm config key" if rejected else "sm status", width=width)}
         except asyncio.TimeoutError:
             return {"answered": False, "preview_lines": format_no_answer_lines(
                 "No answer yet: the AI took too long.", "ask again in a moment", width=width)}
