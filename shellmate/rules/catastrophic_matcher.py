@@ -37,42 +37,80 @@ def load_catastrophic_rules(force_reload: bool = False):
     return _CACHED_RULES
 
 
+def _hit(rule):
+    return {
+        "matched": True,
+        "rule_id": rule["id"],
+        "category": rule["category"],
+        "severity": rule["severity"],
+        "message": rule["message"],
+        "why": rule.get("why", ""),
+        "try": rule.get("try", ""),
+        "confirm_required": rule.get("confirm_required", True),
+    }
+
+
+def _flag_word_present(flag, command_string):
+    """True when `flag` appears as a whole word (not inside a longer flag like --force-with-lease)."""
+    return re.search(r"(?<![^\s])" + re.escape(flag) + r"(?=\s|=|$)", command_string) is not None
+
+
+_SEGMENT_SPLIT = re.compile(r"\s*(?:;|&&|\|\||\|)\s*")
+# sudo/doas options that take a value: `sudo -u alice rm -rf /`
+_WRAPPER_OPTIONS_WITH_VALUE = {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U"}
+
+
+def _strip_wrappers(segment):
+    """`sudo -E rm -rf /` is `rm -rf /` with more privilege: judge the command, not the wrapper."""
+    tokens = segment.strip().split()
+    while tokens and tokens[0].lower() in ("sudo", "doas"):
+        tokens.pop(0)
+        while tokens and tokens[0].startswith("-"):
+            option = tokens.pop(0)
+            if option in _WRAPPER_OPTIONS_WITH_VALUE and tokens:
+                tokens.pop(0)
+    return " ".join(tokens)
+
+
 def match_catastrophic(command_string):
     """
     Instant match against catastrophic commands.
     Returns: {"matched": bool, "rule": dict, "message": str}
+
+    Two kinds of rule: `regex` rules (PowerShell, cmd.exe, disk tools) are matched against each
+    command of the line as written, because the POSIX parser cannot read Windows paths (shlex
+    turns C:\\Users into C:Users); the others go through the command parser.
     """
     rules = load_catastrophic_rules()
-    parsed = parse_command(command_string)
-    
-    for rule in rules:
-        # Handle both single commands and pipelines
-        if isinstance(parsed, dict) and parsed.get("pipeline"):
-            # For pipelines, check all segments
-            for segment_type, segment_data in parsed.get("segments", []):
-                if segment_type == "command" and _match_rule(segment_data, command_string, rule):
-                    return {
-                        "matched": True,
-                        "rule_id": rule["id"],
-                        "category": rule["category"],
-                        "severity": rule["severity"],
-                        "message": rule["message"],
-                        "why": rule.get("why", ""),
-                        "try": rule.get("try", ""),
-                        "confirm_required": rule.get("confirm_required", True),
-                    }
-        elif _match_rule(parsed, command_string, rule):
-            return {
-                "matched": True,
-                "rule_id": rule["id"],
-                "category": rule["category"],
-                "severity": rule["severity"],
-                "message": rule["message"],
-                "why": rule.get("why", ""),
-                "try": rule.get("try", ""),
-                "confirm_required": rule.get("confirm_required", True),
-            }
-    
+    command = command_string or ""
+    segments = [s for s in _SEGMENT_SPLIT.split(command) if s.strip()] or [command]
+
+    for seg in segments:
+        text = _strip_wrappers(seg)
+        for rule in rules:
+            if rule.get("regex") and re.search(rule["regex"], text, re.IGNORECASE):
+                return _hit(rule)
+
+    # the line as typed, then with sudo/doas removed
+    candidates = [command]
+    for stripped in (_strip_wrappers(command), *(_strip_wrappers(s) for s in segments)):
+        if stripped and stripped not in candidates:
+            candidates.append(stripped)
+
+    for candidate in candidates:
+        parsed = parse_command(candidate)
+        for rule in rules:
+            if rule.get("regex"):
+                continue
+            # Handle both single commands and pipelines
+            if isinstance(parsed, dict) and parsed.get("pipeline"):
+                # For pipelines, check all segments
+                for segment_type, segment_data in parsed.get("segments", []):
+                    if segment_type == "command" and _match_rule(segment_data, candidate, rule):
+                        return _hit(rule)
+            elif _match_rule(parsed, candidate, rule):
+                return _hit(rule)
+
     return {"matched": False}
 
 def _match_rule(parsed, command_string, rule):
@@ -116,26 +154,25 @@ def _match_rule(parsed, command_string, rule):
         cmd_flags = parsed.get("flags", []) if isinstance(parsed, dict) else []
         flag_values = {f["flag"] for f in cmd_flags} if cmd_flags else set()
         
-        # Check if any expected flag is present (handle combined flags like -rf)
+        # The short flags of the whole command together: `rm -r -f /` means the same as `rm -rf /`.
+        all_letters = set()
+        for actual_flag in flag_values:
+            if actual_flag.startswith("-") and not actual_flag.startswith("--"):
+                all_letters |= set(actual_flag.lstrip("-"))
+
         found_flag = False
         for expected_flag in expected_flags:
-            # Direct match
-            if expected_flag in flag_values or expected_flag in command_string:
+            # Direct match, or the flag as a WHOLE word. (A substring test made `--force` match inside
+            # `--force-with-lease`, the safe command ShellMate itself recommends.)
+            if expected_flag in flag_values or _flag_word_present(expected_flag, command_string):
                 found_flag = True
                 break
-            # Check for combined flags (e.g., "-rf" contains both "-r" and "-f")
+            # Combined short flags (e.g. "-rf" is "-r" and "-f")
             if expected_flag.startswith("-") and not expected_flag.startswith("--"):
-                # Single dash flags can be combined
-                expected_letters = set(expected_flag.lstrip("-"))
-                for actual_flag in flag_values:
-                    if actual_flag.startswith("-") and not actual_flag.startswith("--"):
-                        actual_letters = set(actual_flag.lstrip("-"))
-                        if expected_letters.issubset(actual_letters):
-                            found_flag = True
-                            break
-                if found_flag:
+                if set(expected_flag.lstrip("-")).issubset(all_letters):
+                    found_flag = True
                     break
-        
+
         if not found_flag:
             return False
     

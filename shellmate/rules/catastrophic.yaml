@@ -4,8 +4,8 @@
   instant: true
   severity: "CRITICAL"
   program: "rm"
-  flags: ["-rf", "-fr"]
-  arguments: ["^/$", "^/\\*$", "^~/$"]
+  flags: ["-rf", "-fr", "-Rf", "-fR"]
+  arguments: ["^/$", "^/\\*$", "^~/$", '^~/?\*?$', '^\$HOME/?\*?$', '^\$\{HOME\}/?\*?$']
   message: "Deletes everything on this drive, with no way to undo it."
   why: "-rf skips every confirmation, and / is the top of the filesystem."
   try: "rm -ri ./folder   (asks before each delete)"
@@ -113,4 +113,24 @@
   message: "Downloads a script and runs it immediately, unread."
   why: "You run whatever the server sends right now, with all of your permissions."
   try: "curl -o script.sh <url>, read it, then run: bash script.sh"
+  confirm_required: true
+
+- id: "windows_delete_tree"
+  category: "catastrophic"
+  instant: true
+  severity: "CRITICAL"
+  regex: '^(?:remove-item|ri|rm|del|erase|rmdir|rd)\b(?=.*(?:\s-r\w*|\s/s)(?=\s|$))(?=.*(?:^|[\s''\"])(?:[a-z]:[\\/]*\*?|[a-z]:[\\/]+(?:users|windows)[\\/]*\*?|(?:%userprofile%|\$env:userprofile|\$home|~)[\\/]*\*?)(?=[''\"]?(?:\s|$)))'
+  message: "Deletes a whole drive or your whole user folder, with no way to undo it."
+  why: "-Recurse (or /s) removes everything below the target without asking, and skips the Recycle Bin."
+  try: "Delete one folder at a time, and preview first: Remove-Item .\\build -Recurse -WhatIf"
+  confirm_required: true
+
+- id: "windows_format_disk"
+  category: "catastrophic"
+  instant: true
+  severity: "CRITICAL"
+  regex: '^(?:format(?:\.com)?\s+[a-z]:|format-volume\b|clear-disk\b|initialize-disk\b)'
+  message: "Erases a whole disk or partition, with no way to undo it."
+  why: "Formatting or clearing a disk destroys everything on it, including files you cannot see."
+  try: "Check which drive you mean first (Get-Volume), and back up what you need before you format."
   confirm_required: true
