@@ -62,7 +62,12 @@ def ps(request, user_env, tmp_path):
         t.type(probe, delay=0.01)
         t.press("Enter")
         assert t.wait_until(t.marker.exists, timeout=15), f"stub NOT in effect for {probe!r}; refusing to continue:\n" + t.screen_text()
-        t.marker.unlink()
+        for _ in range(50):             # the stub's Set-Content may still hold the file for a moment
+            try:
+                t.marker.unlink()
+                break
+            except PermissionError:
+                time.sleep(0.2)
     t.request = request.param
     yield t
     t.close()
