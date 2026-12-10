@@ -261,6 +261,7 @@ try {
         # B27: bracket syntax after the command. A question is answered and NOT run (the command goes
         # back into the buffer without the brackets); directives/overrides are stripped and the
         # command carries on through the normal checks.
+        $analysisText = $command      # what the daemon is asked about: keeps `[@env=..]`, which only it honors
         $bracket = Get-ShellMateBracketSyntax -Command $command
         if ($bracket) {
             [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $command.Length, $bracket.Cleaned)
@@ -279,7 +280,7 @@ try {
         # way a local rule does; no daemon, or a slow one (the AI takes ~2 s), means Enter just runs.
         $daemonLines = $null
         if (-not ($instant -and $instant.matched) -and $script:ShellMateLastDangerous -ne $command) {
-            $answer = Invoke-ShellMateDaemonPartial -Partial $command -Width (Get-ShellMateWidth) -TimeoutMs 800
+            $answer = Invoke-ShellMateDaemonPartial -Partial $analysisText -Width (Get-ShellMateWidth) -TimeoutMs 800
             $answerLines = @($answer.preview_lines)
             if ($answerLines.Count -gt 0 -and "$($answerLines[0].text)".StartsWith("[STOP]")) {
                 $daemonLines = $answerLines

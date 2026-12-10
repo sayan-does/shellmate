@@ -168,6 +168,11 @@ class ShellMateDaemon:
         width = int(message.get("width") or 80)
         if not queries:
             return {"answered": False, "preview_lines": []}
+        from shellmate.cli.summary import ai_providers
+
+        if not ai_providers():       # without a key the graph would wait on providers that cannot answer
+            return {"answered": False, "preview_lines": format_no_answer_lines(
+                "No answer: questions need an API key (AI advice is off).", "sm config key", width=width)}
         try:
             from shellmate.orchestration.analysis_graph import get_analysis_graph
 

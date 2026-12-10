@@ -117,6 +117,21 @@ def test_directives_and_overrides_are_stripped_and_the_command_runs(user_env, fa
         t.close()
 
 
+def test_an_override_still_reaches_the_daemon_so_the_analysis_can_honor_it(user_env, fake, tmp_path):
+    """The shell strips the brackets from what RUNS, but the daemon is the one that honors
+    `[@env=production]`, so the analysis request must still carry it."""
+    t = _launch(user_env, fake.port, "j62-o", tmp_path)
+    try:
+        marker = tmp_path / "ran.marker"
+        t.type(f"Set-Content -Path '{marker}' -Value ran [@env=production]", delay=0.01)
+        t.press("Enter")
+        assert t.wait_until(marker.exists, timeout=15), t.screen_text()
+        partials = [r.get("partial", "") for r in fake.requests if r.get("command") == "/analyze-partial"]
+        assert any("[@env=production]" in p for p in partials), partials
+    finally:
+        t.close()
+
+
 def test_a_glob_in_the_middle_of_a_command_is_left_alone(user_env, fake, tmp_path):
     t = _launch(user_env, fake.port, "j62-g", tmp_path)
     try:

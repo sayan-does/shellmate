@@ -7,11 +7,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from shellmate.daemon.server import ShellMateDaemon
 
 
-def _ask(graph_result=None, graph_error=None, message=None):
+def _ask(graph_result=None, graph_error=None, message=None, providers=("Groq",)):
     daemon = ShellMateDaemon.__new__(ShellMateDaemon)
 
     async def _run():
-        with patch("shellmate.orchestration.analysis_graph.get_analysis_graph") as get_graph:
+        with patch("shellmate.cli.summary.ai_providers", return_value=list(providers)),              patch("shellmate.orchestration.analysis_graph.get_analysis_graph") as get_graph:
             graph = MagicMock()
             if graph_error:
                 graph.analyze_command = AsyncMock(side_effect=graph_error)
@@ -54,3 +54,12 @@ def test_several_questions_are_all_answered_in_order():
     texts = [l["text"] for l in res["preview_lines"]]
     assert texts.index("Q: q one") < texts.index("Q: q two")
     assert any(t.startswith("A: answer one") for t in texts) and any(t.startswith("A: answer two") for t in texts)
+
+
+def test_without_any_provider_key_it_answers_at_once_and_never_calls_the_graph():
+    """Found live (iteration 2): with no key the graph waited for providers that cannot answer, so the
+    shell hung until the 25 s timeout. The daemon must say what is missing immediately."""
+    res, graph = _ask({"query_responses": {"q": "never used"}}, providers=())
+    graph.analyze_command.assert_not_awaited()
+    texts = " ".join(l["text"] for l in res["preview_lines"])
+    assert "API key" in texts and "sm config key" in texts and res["answered"] is False

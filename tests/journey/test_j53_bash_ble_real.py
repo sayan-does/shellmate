@@ -41,6 +41,8 @@ def _wslpath(p: Path) -> str:
 @pytest.fixture
 def bash(tmp_path):
     marker = tmp_path / "rm-ran.marker"
+    for d in ("cfg", "state", "cache"):
+        (tmp_path / d).mkdir(exist_ok=True)     # ble.sh insists that XDG_CACHE_HOME exists
     rc = tmp_path / "rc.sh"
     repo = _wslpath(REPO)
     rc.write_text(
@@ -49,7 +51,10 @@ def bash(tmp_path):
             f"export PYTHONPATH={repo}",
             "export PATH=$HOME/sm-venv/bin:$PATH",
             f"export XDG_CONFIG_HOME={_wslpath(tmp_path)}/cfg",
+            f"export XDG_STATE_HOME={_wslpath(tmp_path)}/state",
+            f"export XDG_CACHE_HOME={_wslpath(tmp_path)}/cache",
             "export SM_NONINTERACTIVE=1",
+            "sm() { python -m shellmate.cli.main \"$@\"; }",
             "source ~/.local/share/blesh/ble.sh --noattach",
             f"rm() {{ touch '{_wslpath(marker)}'; }}",
             f"source {repo}/shellmate/adapters/ble_adapter.sh",
@@ -124,3 +129,61 @@ def test_tab_off_is_the_shells_own_completion_and_tab_on_offers_a_suggestion(bas
     assert bash.wait_until(buf.exists, timeout=10), "the buffer dump did not run"
     assert buf.read_text() in ("git push", "git pull"), buf.read_text()
     assert "[1]" not in text, "a job-control notice leaked into the line: " + text
+
+
+# ---- B27: bracket syntax on real ble.sh, with a real daemon started INSIDE WSL (no API key) ----
+def _port_free():
+    from tests.journey.conftest import _port_listening
+    return not _port_listening()
+
+
+@pytest.fixture
+def bash_daemon(bash):
+    for _ in range(30):                       # the previous test's daemon needs a moment to release the port
+        if _port_free():
+            break
+        time.sleep(1)
+    else:
+        pytest.skip("port 9823 stayed busy for 30 s; not touching another daemon")
+    bash.type("sm enable", delay=0.03)
+    bash.press("Enter")
+    assert bash.wait_for_text("ready (", timeout=90), bash.screen_text()
+    yield bash
+    bash.press("Ctrl+C")                      # a question leaves the cleaned command in the buffer: clear it first
+    time.sleep(0.5)
+    bash.type("sm disable", delay=0.03)
+    bash.press("Enter")
+    bash.wait_for_text("stopped", timeout=30)
+
+
+def _buffer(bash, tmp_path):
+    buf = tmp_path / "buffer.txt"
+    buf.unlink(missing_ok=True)
+    bash.press("F12")
+    assert bash.wait_until(buf.exists, timeout=10), "the buffer dump did not run"
+    return buf.read_text()
+
+
+def test_a_question_is_answered_not_run_and_the_command_goes_back_into_the_buffer(bash_daemon, tmp_path):
+    b = bash_daemon
+    b.type("rm -rf ./build [?why is this dangerous]", delay=0.03)
+    b.press("Enter")
+    # the answer's own words (NOT "API key", which `sm enable` already printed: that made this pass vacuously)
+    assert b.wait_for_text("questions need an API key", timeout=60), "no answer block: " + b.screen_text()
+    assert "Try: sm config key" in b.screen_text()
+    time.sleep(1.0)
+    assert not b.marker.exists(), "a question must not run the command"
+    assert _buffer(b, tmp_path) == "rm -rf ./build", "the cleaned command must be back in the buffer"
+
+
+def test_directives_are_stripped_and_the_command_runs(bash_daemon, tmp_path):
+    b = bash_daemon
+    b.type("rm -rf ./build [!force] [@env=staging]", delay=0.03)
+    b.press("Enter")
+    assert b.wait_until(b.marker.exists, timeout=30), "the command did not run after stripping the directives: " + b.screen_text()
+
+
+def test_a_glob_in_the_middle_is_not_touched(bash, tmp_path):
+    bash.type("echo [!a]xyz [?]", delay=0.03)
+    bash.press("Enter")
+    assert bash.wait_for_text("[!a]xyz", timeout=15), bash.screen_text()
