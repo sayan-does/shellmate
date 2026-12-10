@@ -9,12 +9,14 @@ Branch `test/fresh-install-e2e` (from `feat/journey-redesign`). Plan: `fresh-ins
 | T2 unit | 184 passed | n/a |
 | T3 e2e_package | Windows: 30+15 passed, 3 skipped; LINUX (WSL native fs): 48 passed; 1 requires_api BLOCKED (no key) | fresh venv from freshly built wheel (fixture) |
 | T4 e2e / spike / windows_e2e | e2e+spike: 99 passed, 14 skipped (13 Linux-only + 1 tmux => to run in WSL); windows_e2e: first run 27 passed / 5 failed / 7 skipped (live, no key); the 5 were stale tests, fixed, rerun 10/10 green | |
-| T5 journey hidden / live / visible | not run | |
+| T5 journey hidden / live / visible | hidden: 290 passed, 7 deselected (21.5 min, includes clean rooms j60, wheel matrix j61, PS 5.1 j63, brackets j62); live: BLOCKED (no key); visible: BLOCKED (tab missing) | |
 | T6 clean room A/B/Linux + walkthrough | not run | |
 | T7 beginner walk | not run | |
 
 ## BLOCKED / needs you (no completion promise while any item is open)
 1. **GROQ_API_KEY is not in the Claude Code process environment** (checked iteration 1, value never printed). The live layer (`-m live`, `requires_api` e2e, `[?question]` queries) cannot run. Fix: `setx GROQ_API_KEY <new key>` then restart Claude Code (or set it before launching `claude`). The key pasted earlier in a chat should be rotated first.
+
+2. **Visible Windows Terminal layer cannot run: no tab titled `ShellMate-E2E`** (checked iter 8; the only WT window is the Claude session). Opening it steals keyboard focus, so I leave it to you: run `! wt -w 0 new-tab --title ShellMate-E2E pwsh`, keep that tab selected, and tell me. Then `SM_VISIBLE_OK=1 pytest tests/journey -m visible`.
 
 ## Checklist
 - [x] Branch `test/fresh-install-e2e` created
