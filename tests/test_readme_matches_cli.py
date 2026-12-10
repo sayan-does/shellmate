@@ -69,3 +69,20 @@ def test_dependencies_line_matches_pyproject():
         assert d in block, f"{d} is a real dependency but is not in the README"
     for stale in ("aiohttp", "numpy"):
         assert stale not in block
+
+
+def test_the_question_syntax_is_discoverable_and_described_truthfully():
+    """B27: `[?question]` answers and does NOT run; `[!..]` is reserved (the daemon ignores it).
+    A new user finds it in `sm --help` and in the README's feature list, not only in a table."""
+    from shellmate.cli.main import main  # noqa: F401  (the help scene is what `sm --help` prints)
+    from io import StringIO
+    from rich.console import Console
+    from shellmate.ui.scenes.help import render_help
+
+    buf = StringIO()
+    Console(file=buf, width=80, force_terminal=False).print(render_help())
+    assert "[?" in buf.getvalue(), "sm --help must mention [?question]"
+    text = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "Answers your questions" in text
+    assert "**not** run" in text or "does *not* run" in text
+    assert "Reserved" in text and "no effect yet" in text, "[!...] must be described as reserved"

@@ -36,6 +36,8 @@ $ git push --force
   push) are caught instantly, on your own computer, and ask you to confirm first.
 - **Teaches as it protects.** Every warning says what happens, *why*, and a safer
   way — so you learn the reason, not just the rule.
+- **Answers your questions.** Not sure what a command does? Type `[?what does this do]` after it
+  and press Enter: ShellMate answers in plain English and does *not* run it (needs an API key).
 - **Stays quiet otherwise.** Safe commands run normally — no pop-ups, no nagging.
 - **Suggestions while you type** (PowerShell 7.2+): common `git`, `docker`, `kubectl`
   and `npm` commands appear as grey ghost text; press the Right Arrow to accept.
@@ -207,13 +209,13 @@ One layout everywhere (PowerShell and bash), computed once in `shellmate/ui/anno
 Safe commands show nothing. When it changes the advice, the environment is said in
 words ("This looks like production.") instead of a badge.
 
-### Bracket syntax (typed inline; adapters strip and honor them)
+### Bracket syntax (typed at the END of a command; the shell strips it before anything runs)
 
 | Syntax | Purpose | Example |
 |--------|---------|---------|
-| `[?…]` | Ask a question about the command (answers need an API key) | `docker rm $(docker ps -aq) [?why dangerous]` |
-| `[!…]` | Directive to the analyzer | `rm -rf /tmp [!force]` |
-| `[@key=value]` | Override context | `git reset --hard [@env=production]` |
+| `[?…]` | Ask a question about the command. It is answered under the prompt and the command is **not** run; it stays in your line without the brackets, so you decide. Answers need an API key. | `docker rm $(docker ps -aq) [?why dangerous]` |
+| `[!…]` | Reserved: removed before the command runs, no effect yet | `rm -rf /tmp [!force]` |
+| `[@key=value]` | Override what the analysis assumes (e.g. the environment); removed before the command runs | `git reset --hard [@env=production]` |
 
 ### Full CLI
 

@@ -33,6 +33,7 @@ def render_help(*, console_width: int | None = None) -> Group:
         lines.append(row)
     lines.append(Text(""))
     lines.append(Text("First time?  sm install, then sm enable.", style=tokens.MUTED))
+    lines.append(Text("Curious about a command?  Type [?your question] after it.", style=tokens.MUTED))
     return Group(*lines)
 
 
