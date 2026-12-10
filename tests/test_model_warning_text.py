@@ -21,6 +21,11 @@ def _warning(monkeypatch):
     monkeypatch.setattr(router, "_risk_provider_order", lambda: ["groq"])
     monkeypatch.setattr(router, "_provider_instance", lambda name: _FakeProvider())
     monkeypatch.setattr(router, "_apply_role_model", lambda provider, role: None)
+
+    async def _no_key_check(name):          # hermetic: never call a provider with a developer's real key
+        return None
+
+    monkeypatch.setattr(router, "_rejected_key_warning", _no_key_check)
     return asyncio.run(router.check_risk_model_reachable())
 
 
