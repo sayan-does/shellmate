@@ -332,6 +332,24 @@ try {
     Write-Verbose "ShellMate: PSReadLine Enter hook unavailable: $_"
 }
 
+# B28: abandoning a line that shows a ShellMate block (Ctrl+C or Esc) must clear the block first.
+# Otherwise PSReadLine draws the next prompt on the row where the block's first line was and the rest
+# of that line stays beside the prompt. Each handler then does exactly what PSReadLine does by default.
+try {
+    Set-PSReadLineKeyHandler -Key Ctrl+c -ScriptBlock {
+        param($key, $arg)
+        Clear-ShellMatePreview
+        [Microsoft.PowerShell.PSConsoleReadLine]::CopyOrCancelLine($key, $arg)
+    }
+    Set-PSReadLineKeyHandler -Key Escape -ScriptBlock {
+        param($key, $arg)
+        Clear-ShellMatePreview
+        [Microsoft.PowerShell.PSConsoleReadLine]::RevertLine($key, $arg)
+    }
+} catch {
+    Write-Verbose "ShellMate: could not bind Ctrl+C/Esc cleanup: $_"
+}
+
 # Also expose analysis helper for non-PSReadLine hosts
 function Invoke-ShellMateAnalysis {
     param([string]$Command)
