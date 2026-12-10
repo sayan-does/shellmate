@@ -161,7 +161,18 @@ def create_installed_env(
 ) -> InstalledEnv:
     """Create venv, pip install wheel, return InstalledEnv."""
     venv_dir = base_dir / "package_venv"
-    subprocess.run([sys.executable, "-m", "venv", str(venv_dir)], check=True)
+    use_uv = False
+    try:
+        subprocess.run([sys.executable, "-m", "venv", str(venv_dir)], check=True, capture_output=True, env=_merge_env(None))
+    except subprocess.CalledProcessError:
+        # Debian/Ubuntu without python3-venv (ensurepip missing): use uv, as a new user with uv would.
+        import shutil
+
+        if not shutil.which("uv"):
+            raise
+        shutil.rmtree(venv_dir, ignore_errors=True)
+        subprocess.run(["uv", "venv", str(venv_dir), "-q"], check=True, env=_merge_env(None))
+        use_uv = True
 
     if sys.platform == "win32":
         python = venv_dir / "Scripts" / "python.exe"
@@ -173,16 +184,21 @@ def create_installed_env(
         shellmate = venv_dir / "bin" / "shellmate"
 
     wheel = wheel_path or build_wheel(repo_root)
-    subprocess.run(
-        [str(python), "-m", "pip", "install", "--upgrade", "pip"],
-        check=True,
-        capture_output=True,
-    )
-    subprocess.run(
-        [str(python), "-m", "pip", "install", str(wheel)],
-        check=True,
-        capture_output=True,
-    )
+    if use_uv:
+        subprocess.run(["uv", "pip", "install", "-q", "--python", str(python), str(wheel)], check=True, capture_output=True, env=_merge_env(None))
+    else:
+        subprocess.run(
+            [str(python), "-m", "pip", "install", "--upgrade", "pip"],
+            check=True,
+            capture_output=True,
+            env=_merge_env(None),
+        )
+        subprocess.run(
+            [str(python), "-m", "pip", "install", str(wheel)],
+            check=True,
+            capture_output=True,
+            env=_merge_env(None),
+        )
 
     if not sm.exists():
         raise FileNotFoundError(f"sm entry point missing after install: {sm}")
