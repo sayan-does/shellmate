@@ -44,7 +44,7 @@ def test_config_show_masks_secrets(installed_env, isolated_env):
 
 
 def test_isolated_env_does_not_touch_real_config(installed_env, isolated_env):
-    real_config = Path.home() / (".config" / "shellmate" if sys.platform != "win32" else "AppData/Roaming/ShellMate")
+    real_config = Path.home() / (Path(".config") / "shellmate" if sys.platform != "win32" else Path("AppData/Roaming/ShellMate"))
     before_mtime = None
     real_cred = real_config / ".env"
     if real_cred.exists():

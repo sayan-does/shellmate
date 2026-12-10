@@ -53,9 +53,10 @@ def test_enable_without_prerequisites_prints_guidance(installed_env, isolated_en
     if blesh.exists():
         blesh.unlink()
     result = installed_env.run_sm("enable", env=isolated_env)
-    assert result.returncode == 0
+    # redesigned: a missing prerequisite is a failure (non-zero) with ONE actionable line, not a silent exit 0
+    assert result.returncode != 0
     out = combined_output(result).lower()
-    assert "ble.sh" in out or "ble" in out
+    assert "ble.sh not found" in out and "try:" in out, out
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Binding test port 9823 is restricted on Windows")
