@@ -22,7 +22,8 @@ ADAPTER = str(REPO / "shellmate" / "adapters" / "powershell_adapter.ps1")
 
 @pytest.fixture
 def pw(user_env, tmp_path):
-    t = T.Terminal.launch(adapter=ADAPTER, env=user_env, cwd=str(REPO), name="j12", settle=4.0)
+    # NO_COLOR off: this file checks the red [STOP] (the NO_COLOR path has its own tests, j33/j35).
+    t = T.Terminal.launch(adapter=ADAPTER, env={**user_env, "NO_COLOR": None}, cwd=str(REPO), name="j12", settle=4.0)
     try:
         t.ran = tmp_path / "rm-ran.marker"
         # SAFETY: `rm` could be dangerous: replace the `rm` ALIAS

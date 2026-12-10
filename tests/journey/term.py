@@ -123,6 +123,10 @@ class Terminal:
             raise TerminalError("pwsh not found on PATH")
 
         full_env = dict(os.environ)
+        # A tester's own provider keys must never leak into a fresh-user terminal; a test that
+        # needs one passes it explicitly in `env`.
+        for k in ("GROQ_API_KEY", "OPENROUTER_API_KEY", "XAI_API_KEY"):
+            full_env.pop(k, None)
         for k, v in (env or {}).items():
             if v is None:
                 full_env.pop(k, None)  # None = unset (e.g. SHELL leaking from Git Bash)
