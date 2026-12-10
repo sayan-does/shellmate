@@ -34,9 +34,11 @@ def test_install_copies_adapter_and_hooks_profile(installed_env, isolated_env):
     result = install_hooks(installed_env, isolated_env)
     assert result.returncode == 0, combined_output(result)
 
-    assert _adapter(home).exists() and _adapter(home).stat().st_size > 0
+    # B1: the hook sources the adapter IN PLACE from the installed package (a copy under ~/.shellmate would
+    # have no helpers next to it), so nothing is copied there.
+    assert not _adapter(home).exists()
     content = profile.read_text(encoding="utf-8")
-    assert "powershell_adapter.ps1" in content
+    assert "powershell_adapter.ps1" in content and "# ShellMate hook" in content
 
 
 def test_install_is_idempotent(installed_env, isolated_env):

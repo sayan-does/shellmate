@@ -62,7 +62,10 @@ $errors = $null; $tokens = $null
   '{predictor_path}', [ref]$tokens, [ref]$errors) | Out-Null
 if ($errors) {{ $errors | ForEach-Object {{ $_.ToString() }}; exit 1 }}
 $text = Get-Content -Raw '{predictor_path}'
-if ($text -match 'ICommandPredictor' -and $text -match '--complete') {{ Write-Output 'PREDICTOR_OK' }}
+# compiled C# (Add-Type) that only reads static tables; it must never spawn a process or run script on
+# PSReadLine's thread (B3/B13). Comments may mention these words, code may not.
+$code = ($text -split "`n" | Where-Object {{ $_.TrimStart() -notlike '#*' }}) -join "`n"
+if ($text -match 'ICommandPredictor' -and $text -match 'Add-Type' -and $code -notmatch '--complete' -and $code -notmatch 'Start-Process') {{ Write-Output 'PREDICTOR_OK' }}
 """
     result = _run_pwsh(script, pwsh_env)
     assert result.returncode == 0, result.stdout + result.stderr
