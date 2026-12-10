@@ -33,8 +33,7 @@ def ps51(user_env):
 
 def test_the_shell_really_is_windows_powershell_5(ps51):
     out = ps51.run("$PSVersionTable.PSVersion.Major", timeout=30)
-    assert any(l.strip() == "5" for l in out.splitlines()), f"not Windows PowerShell 5.x:
-{out}"
+    assert any(l.strip() == "5" for l in out.splitlines()), f"not Windows PowerShell 5.x: {out}"
 
 
 def test_adapter_loads_without_errors(ps51):
