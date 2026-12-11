@@ -4,9 +4,11 @@
   instant: true
   severity: "CRITICAL"
   program: "rm"
-  flags: ["-rf", "-fr"]
-  arguments: ["^/$", "^/\\*$", "^~/$"]
-  message: "⚠️  DANGER: Deletes entire filesystem"
+  flags: ["-rf", "-fr", "-Rf", "-fR"]
+  arguments: ["^/$", "^/\\*$", "^~/$", '^~/?\*?$', '^\$HOME/?\*?$', '^\$\{HOME\}/?\*?$']
+  message: "Deletes everything on this drive, with no way to undo it."
+  why: "-rf skips every confirmation, and / is the top of the filesystem."
+  try: "rm -ri ./folder   (asks before each delete)"
   confirm_required: true
 
 - id: "git_push_force"
@@ -16,7 +18,9 @@
   program: "git"
   subcommand: "push"
   flags: ["--force", "-f"]
-  message: "⚠️  Rewrites remote history"
+  message: "Overwrites the remote branch's history with yours."
+  why: "Commits other people pushed to that branch can be lost for good."
+  try: "git push --force-with-lease   (refuses if someone else pushed first)"
   confirm_required: true
 
 - id: "dd_to_device"
@@ -25,7 +29,9 @@
   severity: "CRITICAL"
   program: "dd"
   arguments: ["of=/dev/sd", "of=/dev/nvme", "of=/dev/vd"]
-  message: "⚠️  Writes raw data to disk"
+  message: "Writes raw data straight onto a disk, replacing what is there."
+  why: "dd never checks what it overwrites; one wrong of= wipes the wrong disk."
+  try: "Check the target with lsblk first, then run dd once you are sure of the device."
   confirm_required: true
 
 - id: "drop_database"
@@ -34,7 +40,9 @@
   severity: "CRITICAL"
   program: "mysql"
   arguments: ["DROP\\s+DATABASE"]
-  message: "⚠️  Deletes entire database"
+  message: "Deletes an entire database and everything in it."
+  why: "DROP DATABASE cannot be rolled back; the data is gone unless you have a backup."
+  try: "Take a backup first (mysqldump), or drop a single table instead."
   confirm_required: true
 
 - id: "chmod_777_recursive"
@@ -44,7 +52,9 @@
   program: "chmod"
   flags: ["-R"]
   arguments: ["777"]
-  message: "⚠️  Removes all security protections"
+  message: "Lets every user read, change and run every file in this folder tree."
+  why: "777 on a whole tree removes all access control; it can break ssh and expose secrets."
+  try: "chmod -R u=rwX,go=rX ./dir   (you can write, others can only read)"
   confirm_required: true
 
 - id: "git_reset_hard"
@@ -54,7 +64,9 @@
   program: "git"
   subcommand: "reset"
   flags: ["--hard"]
-  message: "⚠️  Discards all uncommitted changes"
+  message: "Throws away all uncommitted changes in your working folder."
+  why: "Changes that were never committed are not stored in git, so they cannot be recovered."
+  try: "git stash   (keeps your changes), then reset if you still want to."
   confirm_required: true
 
 - id: "docker_rm_all"
@@ -65,7 +77,9 @@
   subcommand: "rm"
   flags: ["-f"]
   arguments: ["\\$\\(docker ps", "\\$\\(docker container"]
-  message: "⚠️  Deletes all containers"
+  message: "Force-removes every container on this machine."
+  why: "The -f flag stops running containers first, so live services go down with them."
+  try: "docker rm <name> for the one you mean, or docker container prune (stopped ones only)."
   confirm_required: true
 
 - id: "kill_all_processes"
@@ -74,7 +88,9 @@
   severity: "HIGH"
   program: "kill"
   arguments: ["-9 -1", "-9 1"]
-  message: "⚠️  Kills all user processes"
+  message: "Kills every process you own, including this shell."
+  why: "-9 cannot be caught, so programs lose unsaved work and cannot clean up after themselves."
+  try: "kill <pid> for one process   (lets the program shut down cleanly)"
   confirm_required: true
 
 - id: "mkfs_on_device"
@@ -83,7 +99,9 @@
   severity: "CRITICAL"
   program: "mkfs"
   arguments: ["/dev/sd", "/dev/nvme", "/dev/vd"]
-  message: "⚠️  Formats disk device"
+  message: "Formats a disk, erasing everything on it."
+  why: "mkfs writes a fresh filesystem over the old one; the old files are gone."
+  try: "Check the device with lsblk first, and unmount it before formatting."
   confirm_required: true
 
 - id: "curl_pipe_bash"
@@ -92,5 +110,27 @@
   severity: "HIGH"
   program: "curl"
   arguments: ["\\|\\s*bash", "\\|\\s*sh"]
-  message: "⚠️  Executes remote script"
+  message: "Downloads a script and runs it immediately, unread."
+  why: "You run whatever the server sends right now, with all of your permissions."
+  try: "curl -o script.sh <url>, read it, then run: bash script.sh"
+  confirm_required: true
+
+- id: "windows_delete_tree"
+  category: "catastrophic"
+  instant: true
+  severity: "CRITICAL"
+  regex: '^(?:remove-item|ri|rm|del|erase|rmdir|rd)\b(?=.*(?:\s-r\w*|\s/s)(?=\s|$))(?=.*(?:^|[\s''\"])(?:[a-z]:[\\/]*\*?|[a-z]:[\\/]+(?:users|windows)[\\/]*\*?|(?:%userprofile%|\$env:userprofile|\$home|~)[\\/]*\*?)(?=[''\"]?(?:\s|$)))'
+  message: "Deletes a whole drive or your whole user folder, with no way to undo it."
+  why: "-Recurse (or /s) removes everything below the target without asking, and skips the Recycle Bin."
+  try: "Delete one folder at a time, and preview first: Remove-Item .\\build -Recurse -WhatIf"
+  confirm_required: true
+
+- id: "windows_format_disk"
+  category: "catastrophic"
+  instant: true
+  severity: "CRITICAL"
+  regex: '^(?:format(?:\.com)?\s+[a-z]:|format-volume\b|clear-disk\b|initialize-disk\b)'
+  message: "Erases a whole disk or partition, with no way to undo it."
+  why: "Formatting or clearing a disk destroys everything on it, including files you cannot see."
+  try: "Check which drive you mean first (Get-Volume), and back up what you need before you format."
   confirm_required: true

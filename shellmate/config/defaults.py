@@ -55,6 +55,11 @@ def get_default_config():
             "model": os.environ.get("GROQ_COMMAND_GUIDE_MODEL", "qwen/qwen3.8-27b"),
             "timeout_ms": int(os.environ.get("GROQ_COMMAND_GUIDE_TIMEOUT_MS", "2000")),
         },
+        "ui": {
+            # Opt-in: when true, Tab accepts the ShellMate suggestion. Off by default so
+            # ShellMate never takes over the shell's own Tab completion.
+            "tab_autocomplete": False,
+        },
         "plugins": {
             "directory": str(get_session_dir() / "plugins"),
             "enabled": True,

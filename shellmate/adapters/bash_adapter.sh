@@ -4,4 +4,4 @@
 # Kept for backward compatibility only
 
 echo "⚠️  ShellMate: bash_adapter.sh is deprecated. Use ble_adapter.sh for autocomplete mode."
-echo "   Run: sm migrate-to-autocomplete"
+echo "   Run: sm install"

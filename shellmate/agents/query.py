@@ -5,14 +5,19 @@ Handles queries like [?why], [?what-if], [?alternatives], [?history], [?impact]
 and provides context-aware responses based on AnalysisState.
 """
 
+from __future__ import annotations
+
+
 import asyncio
 import json
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from shellmate.agents.base import Agent, AgentRequest, AgentResponse
-from shellmate.orchestration.state import AnalysisState
+
+if TYPE_CHECKING:  # annotation-only; importing the package loads the whole analysis graph (~1.6 s)
+    from shellmate.orchestration.state import AnalysisState
 
 
 class QueryAgent(Agent):

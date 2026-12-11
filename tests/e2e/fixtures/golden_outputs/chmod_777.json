@@ -1,0 +1,7 @@
+{
+  "command": "chmod -R 777 /var/www",
+  "expect": {
+    "risk": ["HIGH", "CRITICAL"],
+    "max_latency_ms": 45000
+  }
+}

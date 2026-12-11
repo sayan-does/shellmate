@@ -885,6 +885,17 @@ def format_node(state: AnalysisState) -> dict:
     if chain_patterns:
         risk_level = _adjust_risk_for_chain(risk_level, chain_patterns)
     
+    # B10: with no AI verdict (provider == "fallback") base_risk is "unknown", not a rating.
+    # Context may RAISE it (production, business hours...) but must never LOWER it: a
+    # development environment used to turn the unknown MEDIUM into LOW, so a destructive
+    # command like `docker system prune -af` was shown as low-risk when the AI was down.
+    if (
+        risk_analysis
+        and risk_analysis.get("provider") == "fallback"
+        and RISK_ORDER.get(risk_level, 0) < RISK_ORDER.get(base_risk, 0)
+    ):
+        risk_level = base_risk
+
     # Calculate risk factor breakdown
     if environment_context or chain_patterns:
         risk_factors = _calculate_risk_factors(state)

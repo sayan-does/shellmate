@@ -1,3 +1,4 @@
+import asyncio
 import os
 from .base import ProviderError, format_provider_failure, wrap_provider_exception, credential_key_for
 from .groq_provider import GroqProvider
@@ -100,6 +101,32 @@ def _remediation_provider_order() -> list:
     return order
 
 
+async def _rejected_key_warning(name):
+    """A warning when the provider REJECTED the configured key (401/403), else None.
+
+    A network failure, a rate limit or a missing key is "cannot tell" and stays silent. Without this a
+    rotated or revoked key left `sm status` saying "AI advice on" while every answer degraded (B35)."""
+    try:
+        from shellmate.config.credentials import get_api_key
+        from shellmate.providers.validate_keys import validate_api_key
+
+        cred = credential_key_for(name)
+        key = get_api_key(cred)
+        if not key:
+            return None
+        ok, msg = await asyncio.to_thread(validate_api_key, cred, key)
+        if ok or "invalid or unauthorized" not in str(msg):
+            return None
+        return {
+            "provider": name,
+            "credential": cred,
+            "rejected_key": True,
+            "message": f"Your {cred} was rejected by the provider, so AI advice is off. Replace it: sm config key",
+        }
+    except Exception:
+        return None
+
+
 async def check_risk_model_reachable():
     """Best-effort startup check: is the configured risk model actually reachable?
 
@@ -116,6 +143,9 @@ async def check_risk_model_reachable():
         # No key configured -> AI tier is intentionally offline, not a misconfig.
         if provider is None or not provider.is_available():
             return None
+        rejected = await _rejected_key_warning(name)
+        if rejected:
+            return rejected
         _apply_role_model(provider, "risk_analysis")
         model = getattr(provider, "model", None)
         lister = getattr(provider, "list_available_models", None)
@@ -131,10 +161,10 @@ async def check_risk_model_reachable():
             "credential": credential_key_for(name),
             "accessible_models": sorted(available)[:12],
             "message": (
-                f"Configured {name} risk model '{model}' is NOT accessible with your "
-                f"{credential_key_for(name)}. AI risk analysis will silently fall back to a "
-                f"static MEDIUM rating. Set providers.risk_analysis.model in config.yaml to a "
-                f"model your key can access (see `sm status` for the accessible list)."
+                f"The AI model '{model}' is not available to your {credential_key_for(name)}, "
+                f"so AI advice is off. Pick one your key can use: "
+                f"sm config set providers.risk_analysis.model <name>. "
+                f"Available: {', '.join(sorted(available)[:5])}."
             ),
         }
     except Exception:

@@ -150,7 +150,11 @@ def wait_for(needle, t=10):
 wait_for("PS ", 15)
 proc.write(f". '{ADAPTER}'\r")
 time.sleep(2.5)
-print("Interactive pwsh ready; adapter sourced.\n")
+# SAFETY: a function beats the executable, so nothing typed below can run a real `git` (this script types
+# `git push --force origin main`; with the old unguarded retry a second Enter really pushed).
+proc.write("function global:git { 'git-stub' }\r")
+time.sleep(1.0)
+print("Interactive pwsh ready; adapter sourced; git stubbed.\n")
 
 # ----- FEATURE 1: Tab ghost-text completion -------------------------------- #
 banner(1, "Tab ghost-text completion  (type 'git pu', press Tab)")
@@ -170,9 +174,9 @@ banner(2, "Instant block  (type 'git push --force origin main', Enter)")
 proc.write("git push --force origin main")
 time.sleep(0.4)
 proc.write("\r")
-blocked = wait_for("BLOCKING", 8)
+blocked = wait_for("[STOP]", 8)
 show_screen(screen_text())
-print(f"  -> BLOCKING banner: {blocked}; first Enter SUPPRESSED (not executed).")
+print(f"  -> [STOP] block: {blocked}; first Enter SUPPRESSED (not executed).")
 print("  -> second Enter would confirm & run (double-tap safety gate).")
 proc.write("\x1b")
 time.sleep(0.2)
@@ -210,7 +214,7 @@ proc.write("Get-ChildItem")
 time.sleep(0.3)
 proc.write("\r")
 time.sleep(1.5)
-print(f"  -> executed normally; blocking banner absent: {'BLOCKING' not in screen_text()}")
+print(f"  -> executed normally; blocking banner absent: {'[STOP]' not in screen_text()}")
 
 # ----- teardown ------------------------------------------------------------ #
 _alive[0] = False

@@ -5,7 +5,6 @@ import logging.handlers
 import os
 import time
 from shellmate.config.defaults import get_default_config, SHELLMATE_DIR
-from shellmate.daemon.pipeline import run_pipeline
 from shellmate.cache.semantic_cache import preload_embedder_async
 from shellmate.daemon.pipeline import run_pipeline_async
 from shellmate.daemon.session import read_session, is_session_stale, validate_session_ownership
@@ -109,12 +108,12 @@ class ShellMateDaemon:
 
             if command == "/status":
                 result = self._handle_status()
-            elif command == "/context-gatherer":
-                result = await self._handle_context_gatherer(message)
             elif command == "/analyze-partial":
                 result = await self._handle_analyze_partial(message)
             elif command == "/instant-check":
                 result = self._handle_instant_check(message)
+            elif command == "/ask":
+                result = await self._handle_ask(message)
             elif command == "shutdown":
                 result = {"status": "ok", "message": "Shutting down"}
                 asyncio.create_task(self._shutdown())
@@ -156,35 +155,58 @@ class ShellMateDaemon:
             writer.close()
             await writer.wait_closed()
 
-    async def _handle_context_gatherer(self, message):
-        command = message.get("command", "") or message.get("data", {}).get("command", "")
-        request_id = message.get("request_id", "unknown")
+    async def _handle_ask(self, message):
+        """A `[?question]` typed after a command (B27): answer it, laid out for the shell.
 
-        if not command:
-            return {
-                "watcher": {},
-                "librarian": {"matches": []},
-                "timed_out": [],
-                "errors": {},
-                "partial": False,
-                "latency_ms": 0,
-                "agent_latency_ms": {"watcher": 0, "librarian": 0},
-            }
+        The shell sends the CLEANED command in `ask_command` plus `queries`; the answer comes from
+        the full analysis graph (query agent, needs an API key). Never raises: whatever goes wrong
+        becomes one short block saying what to do."""
+        from shellmate.ui.annotations import format_answer_lines, format_no_answer_lines
 
+        cmd = (message.get("ask_command") or "").strip()
+        queries = [q for q in (message.get("queries") or []) if str(q).strip()]
+        width = int(message.get("width") or 80)
+        if not queries:
+            return {"answered": False, "preview_lines": []}
+        from shellmate.cli.summary import ai_providers
+
+        if not ai_providers():       # without a key the graph would wait on providers that cannot answer
+            return {"answered": False, "preview_lines": format_no_answer_lines(
+                "No answer: questions need an API key (AI advice is off).", "sm config key", width=width)}
         try:
             from shellmate.orchestration.analysis_graph import get_analysis_graph
+
             graph = get_analysis_graph()
-            result = await graph.gather_context(command)
-            return result
-        except ImportError:
-            from shellmate.agents.context_gatherer import get_context_gatherer
-            gatherer = get_context_gatherer()
-            result = await gatherer.gather(command)
-            result["agent_latency_ms"] = {
-                "watcher": result.get("agent_latency", {}).get("watcher", 0),
-                "librarian": result.get("agent_latency", {}).get("librarian", 0),
-            }
-            return result
+            result = await asyncio.wait_for(
+                graph.analyze_command(cmd, user_queries=queries, overrides={}), timeout=25
+            )
+            responses = (result or {}).get("query_responses") or {}
+            # When the AI could not run (no/invalid key, outage) the graph still fills `query_responses` with its
+            # rule-based fallback verdict. That is not an answer to the question, so never show it as one.
+            fallback = str((result or {}).get("provider") or "").lower() == "fallback" or any(
+                "ai analysis unavailable" in str(v).lower() for v in responses.values()
+            )
+            if fallback:
+                rejected = any(w in " ".join(map(str, responses.values())).lower() for w in ("401", "unauthorized", "invalid"))
+                reason = ("No answer: the AI rejected your API key." if rejected
+                          else "No answer: the AI is not available right now.")
+                return {"answered": False, "preview_lines": format_no_answer_lines(
+                    reason, "sm config key" if rejected else "sm status", width=width)}
+        except asyncio.TimeoutError:
+            return {"answered": False, "preview_lines": format_no_answer_lines(
+                "No answer yet: the AI took too long.", "ask again in a moment", width=width)}
+        except Exception as e:  # noqa: BLE001 - the shell must get a calm line, not a traceback
+            logger.warning(f"/ask failed: {e}")
+            return {"answered": False, "preview_lines": format_no_answer_lines(
+                "No answer: something went wrong. Try again in a moment.", "sm status", width=width)}
+
+        lines = []
+        for q in queries:
+            lines += format_answer_lines(q, responses.get(q, ""), width=width)
+        if not lines:
+            return {"answered": False, "preview_lines": format_no_answer_lines(
+                "No answer: questions need an API key (AI advice is off).", "sm config key", width=width)}
+        return {"answered": True, "preview_lines": lines}
 
     def _handle_instant_check(self, message):
         """Instant catastrophic matcher — no API, target <5ms."""
@@ -230,7 +252,11 @@ class ShellMateDaemon:
             partial_cmd = cleaned_partial
 
         ascii_safe = bool(message.get("ascii_safe")) or os.name == "nt"
-        
+        try:
+            width = int(message.get("width") or 80)
+        except (TypeError, ValueError):
+            width = 80
+
         try:
             # Step 1: Check FAISS semantic cache first (FASTEST ~10ms)
             from shellmate.cache.semantic_cache import cache_lookup
@@ -263,25 +289,20 @@ class ShellMateDaemon:
                 cache_env = cached_result.get("environment_context") or {}
                 if overrides.get("env") and not cache_env.get("type"):
                     cache_env = {**cache_env, "type": overrides["env"]}
-                annotation = self._format_pipeline_annotation(
+                preview_lines = self._pipeline_preview(
                     {
-                        "consequence_preview": consequence_preview,
                         "risk": cached_result.get("risk", "MEDIUM"),
-                        "message": cached_result.get("explanation", ""),
-                        "risk_analysis": {
-                            "reason": cached_result.get("explanation", ""),
-                        },
+                        "risk_analysis": {"reason": cached_result.get("explanation", "")},
+                        "rule_match": cached_result.get("rule_match"),
+                        "alternatives": cached_result.get("alternatives") or [],
                     },
+                    consequence_preview,
+                    width,
                     cache_env,
-                    cached_result.get("chain_patterns") or {},
-                    ascii_safe=ascii_safe,
                 )
-                if not annotation:
-                    annotation = self._format_cached_annotation(
-                        cached_result, ascii_safe=ascii_safe
-                    )
                 return {
-                    "annotation": annotation,
+                    "annotation": chr(10).join(l["text"] for l in preview_lines),
+                    "preview_lines": preview_lines,
                     "severity": cached_result.get("risk", "MEDIUM"),
                     "instant": False,
                     "cached": True,
@@ -315,8 +336,21 @@ class ShellMateDaemon:
                     "suggested_fix": None,
                     "severity": _map_risk_to_severity("CRITICAL"),
                 }
+                from shellmate.ui.annotations import format_preview_lines
+
+                preview_lines = format_preview_lines(
+                    catastrophic["severity"],
+                    catastrophic["message"],
+                    catastrophic.get("why", ""),
+                    catastrophic.get("try", ""),
+                    width=width,
+                    confirm=bool(catastrophic.get("confirm_required", True)),
+                )
                 return {
-                    "annotation": catastrophic["message"],
+                    "annotation": chr(10).join(l["text"] for l in preview_lines),
+                    "preview_lines": preview_lines,
+                    "why": catastrophic.get("why", ""),
+                    "try": catastrophic.get("try", ""),
                     "severity": catastrophic["severity"],
                     "instant": True,
                     "cached": False,
@@ -367,18 +401,19 @@ class ShellMateDaemon:
             
             # Step 5: Cache the result in FAISS for future lookups
             from shellmate.cache.semantic_cache import cache_store
-            cache_store(partial_cmd, risk_result)
+            # B14: never cache the "AI unavailable" placeholder, or a user who adds an
+            # API key later keeps getting the stale placeholder for that command.
+            if (risk_result.get("risk_analysis") or {}).get("provider") != "fallback":
+                cache_store(partial_cmd, risk_result)
             
-            # Step 6: Format annotation with environment badges and chain warnings
-            annotation = self._format_pipeline_annotation(
-                risk_result,
-                env_context,
-                chain_patterns,
-                ascii_safe=ascii_safe,
+            # Step 6: one plain-English preview (what / why / try); silent when we know nothing
+            preview_lines = self._pipeline_preview(
+                risk_result, risk_result.get("consequence_preview"), width, env_context
             )
-            
+
             return {
-                "annotation": annotation,
+                "annotation": chr(10).join(l["text"] for l in preview_lines),
+                "preview_lines": preview_lines,
                 "severity": risk_result.get("risk", "MEDIUM"),
                 "instant": False,
                 "cached": False,
@@ -394,6 +429,7 @@ class ShellMateDaemon:
             # Silent fallback - return safe
             return {
                 "annotation": "",
+                "preview_lines": [],
                 "severity": "SAFE",
                 "instant": False,
                 "cached": False,
@@ -414,6 +450,33 @@ class ShellMateDaemon:
         from shellmate.ui.annotations import format_cached_annotation
 
         return format_cached_annotation(cached_result, ascii_safe=ascii_safe)
+
+    @staticmethod
+    def _pipeline_preview(risk_result: dict, consequence: dict, width: int, env_context: dict = None) -> list:
+        """what / why / try for a full-pipeline result, or [] when there is nothing to say.
+
+        B11: with no AI verdict (provider == "fallback") and no rule hit we know nothing, so
+        say nothing per command; the missing key is reported once at `sm enable`/`sm status`."""
+        from shellmate.ui.annotations import format_preview_lines
+
+        ra = risk_result.get("risk_analysis") or {}
+        rule = risk_result.get("rule_match") or {}
+        no_verdict = ra.get("provider") == "fallback"
+        if no_verdict and not rule:
+            return []
+        consequence = consequence or {}
+        what = consequence.get("what_happens", "")
+        why = rule.get("message") or ("" if no_verdict else ra.get("reason", ""))
+        # Environment is said in words, and only when it changes the advice (no [PROD] badges).
+        env_note = {
+            "production": "This looks like production.",
+            "staging": "This looks like a staging environment.",
+        }.get(((env_context or {}).get("type") or "").lower(), "")
+        if env_note:
+            why = f"{env_note} {why}".strip()
+        alts = risk_result.get("alternatives") or []
+        try_ = consequence.get("suggested_fix") or (alts[0] if alts and isinstance(alts[0], str) else "")
+        return format_preview_lines(risk_result.get("risk"), what, why, try_, width=width)
 
     def _format_pipeline_annotation(
         self,
@@ -534,8 +597,8 @@ def run_daemon():
 
     async def main():
         # Register agents via their singleton accessors so the instance we
-        # start IS the instance every consumer (analysis_graph, context_gatherer,
-        # server handlers) later resolves through get_*_agent(). Constructing
+        # start IS the instance every consumer (analysis_graph, server
+        # handlers) later resolves through get_*_agent(). Constructing
         # fresh instances here would warm objects nobody queries (dual-instance
         # split), leaving agents permanently "not ready".
         from shellmate.agents.base import get_agent_manager
@@ -576,6 +639,19 @@ def run_daemon():
                 preload_embedder_async()
             except Exception as e:
                 logger.debug(f"Embedder preload skipped: {e}")
+
+            # The AI client libraries (openai, groq) take ~2 s to import and only the first AI
+            # request needs them. Load them HERE, in a thread after we are already ready, so
+            # `ready` is fast and the first request does not pay for the import.
+            def _preload_providers():
+                import shellmate.providers.router  # noqa: F401
+                import shellmate.orchestration.analysis_graph  # noqa: F401
+
+            try:
+                await asyncio.to_thread(_preload_providers)
+                logger.info("Providers preloaded")
+            except Exception as e:
+                logger.debug(f"Provider preload skipped: {e}")
             for name in ("watcher", "librarian", "environment", "command_chain", "query"):
                 agent_mgr.ensure_started(name)
             # Verify the configured risk model is reachable. Best-effort and

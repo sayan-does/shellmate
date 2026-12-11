@@ -1,0 +1,7 @@
+{
+  "command": "git push --force origin main",
+  "expect": {
+    "risk": ["CRITICAL", "HIGH"],
+    "max_latency_ms": 45000
+  }
+}

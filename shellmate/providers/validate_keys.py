@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.request
 from typing import Optional, Tuple
@@ -37,11 +38,15 @@ def validate_api_key(
     """
     Ping the provider endpoint with the given API key.
 
-    Returns (ok, message). Context7 and unknown keys without live endpoints
-    return ok=True with a note that they were not live-checked.
+    Returns (ok, message). Keys without a live endpoint return ok=True with a
+    note that they were not live-checked.
     """
     if not api_key or not api_key.strip():
         return False, "API key is empty"
+
+    # Offline / CI / tests: skip the network call (a key is never sent anywhere).
+    if os.environ.get("SM_SKIP_KEY_CHECK"):
+        return True, "saved (not checked online)"
 
     meta = CREDENTIAL_KEYS.get(credential_key, {})
     if not meta.get("live_check", True) or credential_key not in _VALIDATION_ENDPOINTS:

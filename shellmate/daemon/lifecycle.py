@@ -16,7 +16,9 @@ from shellmate.daemon.session import (
 def _check_port_in_use(host: str, port: int) -> bool:
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.settimeout(1)
+            # A listening local daemon accepts in milliseconds; a CLOSED port makes Windows
+            # wait ~1 s before giving up, which made every `sm disable` a second slower.
+            s.settimeout(0.3)
             result = s.connect_ex((host, port))
             return result == 0
     except Exception:

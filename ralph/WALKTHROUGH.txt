@@ -1,0 +1,104 @@
+
+=== 1. sm --help
+    ShellMate 3.0.2 - a safety net for your shell commands
+      sm install    Set up your shell
+      sm enable     Start ShellMate
+      sm disable    Stop ShellMate
+      sm status     Is it running? Is AI on?
+      sm config     Add an API key, turn Tab autocomplete on/off
+      sm uninstall  Remove it
+    First time?  sm install, then sm enable.
+
+=== 2. sm status  (before anything)
+    ShellMate is not running. Start it: sm enable
+      Safety rules   on
+      AI advice      off - no API key (add one: sm config)
+      Tab accepts    off (turn on: sm config set tab on)
+      Shell hook     not installed - run: sm install
+
+=== 3. sm install  (answers: no key, Tab yes)
+    313\python.exe" -m shellmate.cli.main install
+    Setting up ShellMate for PowerShell...
+      Hook added to C:\Users\defau\AppData\Local\Temp\tmp4g2eb6g0\home\Documents\Pow
+    erShell\Microsoft.PowerShell_profile.ps1
+      Hook added to C:\Users\defau\AppData\Local\Temp\tmp4g2eb6g0\home\Documents\Win
+    dowsPowerShell\Microsoft.PowerShell_profile.ps1
+    Add an API key now? [Y/n]: n
+    No problem. Add one any time: sm config key
+    Tab is optional. When on, pressing Tab accepts a ShellMate suggestion;
+    when off, Tab keeps your shell's own completion.
+    Press Tab to accept ShellMate suggestions? [y/N]: y
+    Tab accepts: on  (change any time: sm config set tab on|off)
+    Done. Open a new PowerShell window (or reload your profile), then run: sm enable
+
+=== 4. sm status  (hook installed, Tab on)
+    ShellMate is not running. Start it: sm enable
+      Safety rules   on
+      AI advice      off - no API key (add one: sm config)
+      Tab accepts    on (turn off: sm config set tab off)
+      Shell hook     installed (PowerShell)
+
+=== 5. sm enable
+    Starting ShellMate... ready (1.4s)
+      Safety rules   on
+      AI advice      off - no API key (add one: sm config)
+      Tab accepts    on (turn off: sm config set tab off)
+
+=== 6. sm status  (running)
+    ShellMate is running (pid 7756, up 00:00:02)
+      Safety rules   on
+      AI advice      off - no API key (add one: sm config)
+      Tab accepts    on (turn off: sm config set tab off)
+      Shell hook     installed (PowerShell)
+
+=== 7. a harmless command (should print its result, no warning)
+    sm-safe-42
+
+=== 8. rm -rf /   first Enter (stub rm must NOT have run: ran=False)
+    [STOP] Deletes everything on this drive, with no way to undo it.
+           Why: -rf skips every confirmation, and / is the top of the filesystem.
+           Try: rm -ri ./folder   (asks before each delete)
+           Press Enter again only if you are sure.
+    second Enter let it through to the stub: True
+
+=== 9. Tab on:  git push --f  + Tab Tab
+    [STOP] Overwrites the remote branch's history with yours.
+           Why: Commits other people pushed to that branch can be lost for good.
+           Try: git push --force-with-lease   (refuses if someone else pushed first)
+           Press Enter again only if you are sure.
+    edit buffer now: 'git push --force'
+
+=== 10. sm config set tab off
+    7'+'>>')
+    Tab accepts: off - Tab keeps your shell's own completion.
+    Tab off, 'git pu' + Tab Tab -> buffer 'git pu' (must be unchanged)
+
+=== 11. sm config  (answered: not now)
+    313\python.exe" -m shellmate.cli.main config
+      API key        none - add one: sm config key
+      Tab accepts    off (turn on: sm config set tab on)
+    Add an API key now? [Y/n]: n
+
+=== 12. sm disable
+    ShellMate stopped.
+
+=== 13. sm uninstall
+    Removed the ShellMate hook from: C:\Users\defau\AppData\Local\Temp\tmp4g2eb6g0\h
+    ome\Documents\PowerShell\Microsoft.PowerShell_profile.ps1, C:\Users\defau\AppDat
+    a\Local\Temp\tmp4g2eb6g0\home\Documents\WindowsPowerShell\Microsoft.PowerShell_p
+    rofile.ps1
+    Your settings and API keys were kept. To remove the program too: pip uninstall s
+    hellmate-cli
+
+=== 14. sm status  (after uninstall)
+    ShellMate is not running. Start it: sm enable
+      Safety rules   on
+      AI advice      off - no API key (add one: sm config)
+      Tab accepts    off (turn on: sm config set tab on)
+      Shell hook     not installed - run: sm install
+
+=== 15. sm frobnicate  (an error)
+    )
+    sm: unknown command 'frobnicate'. Try: sm --help
+
+walkthrough finished; daemon port free: True

@@ -293,6 +293,12 @@ class CommandChainAgent(Agent):
                     pass
 
             if not found:
+                # A dangerous escalation ("sudo su", then rm) that did not happen is not a finding at all.
+                # Only a normal workflow (git add, then git commit) can be "broken" by a missing step;
+                # reporting the escalation as broken told users "Destructive command after sudo su" for
+                # any plain rm (B34).
+                if pattern_def.get("risk_if_detected") == "CRITICAL":
+                    return {"type": "no_match"}
                 return {
                     "type": "broken_workflow",
                     "missing_step": step["pattern"],

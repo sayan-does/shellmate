@@ -17,10 +17,8 @@ pytestmark = pytest.mark.windows
 _RUNTIME_IMPORTS = [
     "click",
     "yaml",          # pyyaml
-    "aiohttp",
     "groq",
     "openai",
-    "numpy",
     "langgraph",
     "langchain_core",
     "rich",
@@ -85,4 +83,5 @@ def test_install_dry_run_reports_powershell(installed_env, isolated_env):
     assert result.returncode == 0, combined_output(result)
     out = combined_output(result).lower()
     assert "powershell" in out
-    assert "powershell_adapter.ps1" in out or "adapter" in out
+    # redesigned wording: "Would add the ShellMate hook to: <profile path>" (it names the profile, not the adapter)
+    assert "would add the shellmate hook" in out, out

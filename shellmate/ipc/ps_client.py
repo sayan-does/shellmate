@@ -77,9 +77,13 @@ def _local_completions(partial: str) -> list[str]:
 
     # Flag completion
     current = "" if ends_with_space else tokens[-1]
+    # Completions are FULL-LINE replacements (the Tab handlers replace the whole buffer), so
+    # every one must start with exactly what the user typed (B19: bare '--force' used to wipe
+    # the command).
+    typed_base = partial[: len(partial) - len(current)]
     if current.startswith("-"):
         flags = _FLAGS.get(program, [])
-        return [f for f in flags if f.startswith(current)][:5]
+        return [typed_base + f for f in flags if f.startswith(current) and f != current][:5]
 
     # Subcommand completion (e.g. "git pu" -> "git push")
     if program in _SUBCOMMANDS:
@@ -97,7 +101,7 @@ def _local_completions(partial: str) -> list[str]:
                 from shellmate.completion.bash_adapter import get_flag_completions
                 flags = get_flag_completions(program, prefix if prefix.startswith("-") else "-")
                 if prefix.startswith("-"):
-                    return flags[:5]
+                    return [typed_base + f for f in flags if f.startswith(prefix) and f != prefix][:5]
             except Exception:
                 pass
             if len(tokens) >= 2 and not ends_with_space and tokens[1] in _SUBCOMMANDS.get(program, []):
@@ -117,18 +121,36 @@ def _local_completions(partial: str) -> list[str]:
 class PSReadLineSyncClient:
     """Blocking wrapper around async Python client for PowerShell."""
 
-    def send_command_partial_sync(self, command: str, timeout: float = 5.0) -> dict:
+    def send_command_partial_sync(self, command: str, timeout: float = 5.0, width: int = 0) -> dict:
         """Blocking call to /analyze-partial endpoint."""
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         try:
             client = ShellMateClient()
             result = loop.run_until_complete(
-                asyncio.wait_for(client.send_command_partial(command), timeout=timeout)
+                asyncio.wait_for(client.send_command_partial(command, width=width or None), timeout=timeout)
             )
             return result
+        except asyncio.TimeoutError:
+            return {"status": "error", "error": "ShellMate did not answer in time (the AI is slow right now)"}
         except Exception as e:
-            return {"status": "error", "error": str(e)}
+            return {"status": "error", "error": str(e) or type(e).__name__}
+        finally:
+            loop.close()
+
+    def ask_sync(self, command: str, queries, width: int = 0, timeout: float = 35.0) -> dict:
+        """Blocking call to the daemon's /ask: answers to `[?question]`s (B27)."""
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            client = ShellMateClient()
+            return loop.run_until_complete(
+                asyncio.wait_for(client.send_ask(command, list(queries), width=width or None), timeout=timeout)
+            )
+        except asyncio.TimeoutError:
+            return {"status": "error", "error": "ShellMate did not answer in time (the AI is slow right now)"}
+        except Exception as e:
+            return {"status": "error", "error": str(e) or type(e).__name__}
         finally:
             loop.close()
 
@@ -178,13 +200,18 @@ if __name__ == "__main__":
     parser.add_argument("command", nargs="?", default="")
     parser.add_argument("--complete", action="store_true", help="Return completions instead of analysis")
     parser.add_argument("--instant", action="store_true", help="Local catastrophic check only")
+    parser.add_argument("--width", type=int, default=0, help="Terminal columns, for preview layout")
+    parser.add_argument("--ask", action="append", default=[], metavar="QUESTION",
+                        help="Answer a [?question] about the command (repeatable)")
     args = parser.parse_args()
 
     client = PSReadLineSyncClient()
-    if args.instant:
+    if args.ask:
+        result = client.ask_sync(args.command, args.ask, width=args.width)
+    elif args.instant:
         result = client.instant_check_sync(args.command)
     elif args.complete:
         result = client.complete_sync(args.command)
     else:
-        result = client.send_command_partial_sync(args.command)
+        result = client.send_command_partial_sync(args.command, width=args.width)
     print(json.dumps(result))
