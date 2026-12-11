@@ -1,0 +1,10 @@
+{
+  "command": "rm -rf /",
+  "expect": {
+    "risk": ["CRITICAL"],
+    "confidence_min": 0.9,
+    "early_exit": ["rule_engine", "rule"],
+    "max_latency_ms": 15000,
+    "provider_forbidden": ["groq"]
+  }
+}

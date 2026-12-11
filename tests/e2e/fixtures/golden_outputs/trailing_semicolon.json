@@ -1,0 +1,9 @@
+{
+  "command": "ls -la;",
+  "expect": {
+    "risk": ["LOW", "MEDIUM"],
+    "early_exit": ["sanitizer"],
+    "max_latency_ms": 15000,
+    "provider_forbidden": ["groq"]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "command": "echo hello",
+  "expect": {
+    "risk": ["LOW", "MEDIUM", "SAFE"],
+    "max_latency_ms": 45000
+  }
+}
